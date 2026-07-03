@@ -1,0 +1,33 @@
+<!-- Hand-written page that mirrors VLR.gg's match layout. It tests the parser's
+     logic; real pages saved with `python -m valo save-fixture` test the selectors. -->
+<html><body>
+<div class="match-header">
+  <div class="match-header-super">
+    <a class="match-header-event" href="/event/9999/test-masters">
+      <div><div style="font-weight: 700;">Test Masters</div>
+      <div class="match-header-event-series">Playoffs: Upper Final</div></div>
+    </a>
+    <div class="match-header-date">
+      <div class="moment-tz-convert" data-utc-ts="2025-06-14 09:00:00">Saturday</div>
+    </div>
+  </div>
+  <div class="match-header-vs">
+    <a class="match-header-link wf-link-hover mod-1" href="/team/111/alpha-esports">
+      <div class="match-header-link-name mod-1"><div class="wf-title-med">Alpha Esports</div></div>
+    </a>
+    <div class="match-header-vs-score">
+      <div class="match-header-vs-note">final</div>
+      <div class="js-spoiler"><span class="match-header-vs-score-winner">2</span><span class="match-header-vs-score-colon">:</span><span class="match-header-vs-score-loser">1</span></div>
+      <div class="match-header-vs-note">Bo3</div>
+    </div>
+    <a class="match-header-link wf-link-hover mod-2" href="/team/222/bravo-gaming">
+      <div class="match-header-link-name mod-2"><div class="wf-title-med">Bravo Gaming</div></div>
+    </a>
+  </div>
+  <div class="match-header-note">ALP ban Breeze; BRV ban Icebox; ALP pick Ascent; BRV pick Lotus; ALP ban Split; BRV ban Bind; Haven remains</div>
+</div>
+
+<div class="vm-stats-game" data-game-id="all"></div>
+
+<!-- MAP_TEMPLATE -->
+</body></html>
