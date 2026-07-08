@@ -1,0 +1,67 @@
+url,region,tier,include,note
+# region: americas / emea / pacific / china; blank = international. include: 1 = load, 0 = skip.
+# 2023
+/event/1188/champions-tour-2023-lock-in-s-o-paulo,,1,1,international
+/event/1494/champions-tour-2023-masters-tokyo,,1,1,international
+/event/1657/valorant-champions-2023,,1,1,international
+/event/1189/champions-tour-2023-americas-league,americas,1,1,
+/event/1658/champions-tour-2023-americas-last-chance-qualifier,americas,1,1,partnered teams only
+/event/1190/champions-tour-2023-emea-league,emea,1,1,
+/event/1659/champions-tour-2023-emea-last-chance-qualifier,emea,1,1,partnered teams only
+/event/1191/champions-tour-2023-pacific-league,pacific,1,1,
+/event/1660/champions-tour-2023-pacific-last-chance-qualifier,pacific,1,1,partnered teams only
+/event/1664/champions-tour-2023-champions-china-qualifier,china,1,0,"excluded: mostly non-partnered teams (e.g. NTER vs NOP); China league starts 2024"
+# 2024
+/event/1921/champions-tour-2024-masters-madrid,,1,1,international
+/event/1999/champions-tour-2024-masters-shanghai,,1,1,international
+/event/2097/valorant-champions-2024,,1,1,international
+/event/1923/champions-tour-2024-americas-kickoff,americas,1,1,
+/event/2004/champions-tour-2024-americas-stage-1,americas,1,1,
+/event/2095/champions-tour-2024-americas-stage-2,americas,1,1,
+/event/1925/champions-tour-2024-emea-kickoff,emea,1,1,
+/event/1998/champions-tour-2024-emea-stage-1,emea,1,1,
+/event/2094/champions-tour-2024-emea-stage-2,emea,1,1,
+/event/1924/champions-tour-2024-pacific-kickoff,pacific,1,1,
+/event/2002/champions-tour-2024-pacific-stage-1,pacific,1,1,
+/event/2005/champions-tour-2024-pacific-stage-2,pacific,1,1,
+/event/1926/champions-tour-2024-china-kickoff,china,1,1,
+/event/2006/champions-tour-2024-china-stage-1,china,1,1,
+/event/2096/champions-tour-2024-china-stage-2,china,1,1,
+# 2025
+/event/2281/valorant-masters-bangkok-2025,,1,1,international
+/event/2282/valorant-masters-toronto-2025,,1,1,international
+/event/2283/valorant-champions-2025,,1,1,international
+/event/2274/vct-2025-americas-kickoff,americas,1,1,
+/event/2347/vct-2025-americas-stage-1,americas,1,1,
+/event/2501/vct-2025-americas-stage-2,americas,1,1,
+/event/2276/vct-2025-emea-kickoff,emea,1,1,
+/event/2380/vct-2025-emea-stage-1,emea,1,1,
+/event/2498/vct-2025-emea-stage-2,emea,1,1,
+/event/2277/vct-2025-pacific-kickoff,pacific,1,1,
+/event/2379/vct-2025-pacific-stage-1,pacific,1,1,
+/event/2500/vct-2025-pacific-stage-2,pacific,1,1,
+/event/2275/vct-2025-china-kickoff,china,1,1,
+/event/2359/vct-2025-china-stage-1,china,1,1,
+/event/2499/vct-2025-china-stage-2,china,1,1,
+# 2026
+/event/2760/valorant-masters-santiago-2026,,1,1,international
+/event/2765/valorant-masters-london-2026,,1,1,international
+/event/2952/esports-world-cup-2026,,1,0,"DECIDE: not a VCT event (third-party); set include=1 to add it"
+/event/2766/valorant-champions-2026,,1,1,international
+/event/2682/vct-2026-americas-kickoff,americas,1,1,
+/event/2860/vct-2026-americas-stage-1,americas,1,1,
+/event/2977/vct-2026-americas-stage-2,americas,1,1,
+/event/2684/vct-2026-emea-kickoff,emea,1,1,
+/event/2863/vct-2026-emea-stage-1,emea,1,1,
+/event/2976/vct-2026-emea-stage-2,emea,1,1,
+/event/2683/vct-2026-pacific-kickoff,pacific,1,1,
+/event/2775/vct-2026-pacific-stage-1,pacific,1,1,
+/event/2776/vct-2026-pacific-stage-2,pacific,1,1,
+/event/2685/vct-2026-china-kickoff,china,1,1,
+/event/2864/vct-2026-china-stage-1,china,1,1,
+/event/2978/vct-2026-china-stage-2,china,1,1,
+# 2027 (not played yet: only completed matches are loaded, so re-run once they start)
+/event/3178/vct-2027-americas-kickoff,americas,1,1,
+/event/3176/vct-2027-emea-kickoff,emea,1,1,
+/event/3181/vct-2027-pacific-kickoff,pacific,1,1,
+/event/3182/vct-2027-china-kickoff,china,1,1,

@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS matches (
     status         TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'upcoming', 'forfeit', 'showmatch')),
     source_url     TEXT,
     parsed_at      TEXT,
-    parse_warnings TEXT                        -- JSON list; non-empty = check this match
+    parse_warnings TEXT,                       -- JSON list; non-empty = check this match
+    header_notes   TEXT                        -- JSON list of VLR admin notes (lobby remakes, missing stats)
 );
 
 CREATE TABLE IF NOT EXISTS vetoes (
@@ -84,7 +85,8 @@ CREATE TABLE IF NOT EXISTS maps (
     starting_side_a TEXT CHECK (starting_side_a IN ('attack', 'defence') OR starting_side_a IS NULL),
     score_a         INTEGER,
     score_b         INTEGER,
-    winner          INTEGER REFERENCES teams(team_id)
+    winner          INTEGER REFERENCES teams(team_id),
+    stats_complete  INTEGER NOT NULL DEFAULT 1 -- 0 = missing player lines or rounds: skip for stat features
 );
 
 CREATE TABLE IF NOT EXISTS rounds (

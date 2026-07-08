@@ -13,6 +13,10 @@ from bs4 import BeautifulSoup, Tag
 
 from valo.parse.veto import VetoStep, parse_veto, picked_by
 
+# Every warning is "<category>: <detail>", so `report` can count them by category.
+# Categories: header, veto-missing, note, pick-mismatch, players-incomplete,
+# rounds-missing, score-mismatch.
+
 TEAM_HREF = re.compile(r"/team/(\d+)")
 PLAYER_HREF = re.compile(r"/player/(\d+)")
 EVENT_HREF = re.compile(r"/event/(\d+)")
@@ -80,6 +84,7 @@ class MatchRecord:
     score_b: int | None = None
     status: str = "completed"
     veto: list[VetoStep] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)   # admin notes, e.g. "Map 3 stats incomplete"
     maps: list[MapResult] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -114,12 +119,12 @@ def _parse_header(soup: BeautifulSoup, rec: MatchRecord) -> None:
         name_div = event.select_one("div > div")
         rec.event_name = _text(name_div)
     else:
-        rec.warnings.append("no event link in header")
+        rec.warnings.append("header: no event link")
 
     ts = soup.select_one(".match-header-date [data-utc-ts]")
     rec.date = ts["data-utc-ts"].replace(" ", "T") + "Z" if ts and ts.get("data-utc-ts") else None
     if rec.date is None:
-        rec.warnings.append("no match date")
+        rec.warnings.append("header: no match date")
 
     links = soup.select(".match-header-vs a.match-header-link")
     if len(links) == 2:
@@ -128,7 +133,7 @@ def _parse_header(soup: BeautifulSoup, rec: MatchRecord) -> None:
             setattr(rec, f"team_{side}_id", int(m.group(1)) if m else None)
             setattr(rec, f"team_{side}_name", _text(link.select_one(".wf-title-med")))
     else:
-        rec.warnings.append(f"expected 2 team links, found {len(links)}")
+        rec.warnings.append(f"header: expected 2 team links, found {len(links)}")
 
     # Score spans sit inside .js-spoiler (older pages) or .sp-hide (current pages).
     score_spans = [s for s in soup.select(".match-header-vs-score span")
@@ -138,19 +143,28 @@ def _parse_header(soup: BeautifulSoup, rec: MatchRecord) -> None:
     if len(nums) == 2:
         rec.score_a, rec.score_b = nums
     elif soup.select_one(".match-header-vs-score"):
-        rec.warnings.append("no series score in header")
+        rec.warnings.append("header: no series score")
     for note in soup.select(".match-header-vs-note"):
         if m := re.search(r"Bo(\d)", note.get_text()):
             rec.best_of = int(m.group(1))
 
-    veto_note = soup.select_one(".match-header-note")
-    if veto_note and veto_note.get_text(strip=True):
-        try:
-            rec.veto = parse_veto(veto_note.get_text(" ", strip=True))
-        except ValueError as exc:
-            rec.warnings.append(f"veto: {exc}")
-    else:
-        rec.warnings.append("no veto summary")
+    # A page can carry several header notes: admin notes ("Map 3 stats are incomplete
+    # due to lobby remake.") and the veto. Use the first one that parses as a veto.
+    for note in soup.select(".match-header-note"):
+        text = _text(note)
+        if not text:
+            continue
+        if not rec.veto:
+            try:
+                rec.veto = parse_veto(text)
+                continue
+            except ValueError:
+                pass
+        rec.notes.append(text)
+    if not rec.veto:
+        rec.warnings.append("veto-missing: no veto summary on the page")
+    for text in rec.notes:
+        rec.warnings.append(f"note: {text}")
 
 
 # VLR's div-based overview table: data-col name -> PlayerLine field.
@@ -240,7 +254,7 @@ def _parse_maps(soup: BeautifulSoup, rec: MatchRecord) -> None:
     for order, game in enumerate(games, start=1):
         header = game.select_one(".vm-stats-game-header")
         if not header:
-            rec.warnings.append(f"map {order}: no header")
+            rec.warnings.append(f"header: map {order} has no header")
             continue
         teams = header.select(".team")
         scores = [_num(_text(t.select_one(".score")), int) for t in teams[:2]]
@@ -258,7 +272,7 @@ def _parse_maps(soup: BeautifulSoup, rec: MatchRecord) -> None:
         try:
             map_id = int(game["data-game-id"])
         except (KeyError, ValueError):
-            rec.warnings.append(f"map {order}: no game id")
+            rec.warnings.append(f"header: map {order} has no game id")
             continue
         result = MapResult(
             map_id=map_id,
@@ -276,7 +290,7 @@ def _parse_maps(soup: BeautifulSoup, rec: MatchRecord) -> None:
                 a_side = r1.winning_side if r1.winner == "a" else ("defence" if r1.winning_side == "attack" else "attack")
                 result.starting_side_a = a_side
         else:
-            rec.warnings.append(f"map {order} ({result.map_name}): no round data")
+            rec.warnings.append(f"rounds-missing: map {order} ({result.map_name})")
 
         for table in game.select(".ovw-table")[:2]:
             result.players.extend(_parse_players_ovw(table))
@@ -284,7 +298,7 @@ def _parse_maps(soup: BeautifulSoup, rec: MatchRecord) -> None:
             for table in game.select("table.wf-table-inset.mod-overview")[:2]:
                 result.players.extend(_parse_players(table))
         if len(result.players) != 10:
-            rec.warnings.append(f"map {order} ({result.map_name}): {len(result.players)} player lines, expected 10")
+            rec.warnings.append(f"players-incomplete: map {order} ({result.map_name}) has {len(result.players)} of 10")
         rec.maps.append(result)
 
 
@@ -301,19 +315,20 @@ def _resolve_tags(rec: MatchRecord) -> None:
             if m.map_name not in picks:
                 continue
             tag = picks[m.map_name]
-            if tag is None:
-                if m.picked_by is not None:
-                    rec.warnings.append(f"{m.map_name}: veto says decider, page marks a pick")
-                continue
-            side = tag_to_side.get(tag)
-            if side is None:
-                continue  # unmatched tag: keep the page's PICK marker; warned below
-            if m.picked_by is not None and m.picked_by != side:
-                rec.warnings.append(f"{m.map_name}: veto pick ({tag}) disagrees with page PICK marker")
-            m.picked_by = side
+            side = None if tag is None else tag_to_side.get(tag)
+            # The page's PICK marker sits on the map that was actually played, so it
+            # wins over the veto text (which VLR sometimes gets wrong). Fall back to
+            # the veto only when the page has no marker.
+            if m.picked_by is not None:
+                if tag is None:
+                    rec.warnings.append(f"pick-mismatch: {m.map_name} is a decider in the veto but marked as a pick")
+                elif side is not None and side != m.picked_by:
+                    rec.warnings.append(f"pick-mismatch: {m.map_name} veto pick ({tag}) disagrees with the page")
+            elif side is not None:
+                m.picked_by = side
         unknown = {s.team_tag for s in rec.veto if s.team_tag} - set(tag_to_side)
         if unknown:
-            rec.warnings.append(f"unmatched veto tags: {sorted(unknown)}")
+            rec.warnings.append(f"veto-missing: veto tags {sorted(unknown)} match neither team")
 
 
 def parse_match(html: str, match_id: int) -> MatchRecord:
@@ -322,10 +337,12 @@ def parse_match(html: str, match_id: int) -> MatchRecord:
     _parse_header(soup, rec)
     _parse_maps(soup, rec)
     _resolve_tags(rec)
-    if not rec.maps:
+    if (rec.stage or "").lower().startswith("showmatch"):
+        rec.status = "showmatch"
+    elif not rec.maps:
         rec.status = "forfeit" if rec.score_a is not None and rec.score_b is not None else "upcoming"
     else:
         maps_won = [sum(1 for m in rec.maps if m.winner == t) for t in ("a", "b")]
         if rec.score_a is not None and [rec.score_a, rec.score_b] != maps_won:
-            rec.warnings.append(f"series score {rec.score_a}-{rec.score_b} != map wins {maps_won[0]}-{maps_won[1]}")
+            rec.warnings.append(f"score-mismatch: series score {rec.score_a}-{rec.score_b} != map wins {maps_won[0]}-{maps_won[1]}")
     return rec

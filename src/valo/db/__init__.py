@@ -19,6 +19,18 @@ def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+# Columns added after the first release: (table, column, definition).
+# CREATE TABLE IF NOT EXISTS never alters an existing table, so add them here.
+MIGRATIONS = [
+    ("matches", "header_notes", "TEXT"),
+    ("maps", "stats_complete", "INTEGER NOT NULL DEFAULT 1"),
+]
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    for table, column, definition in MIGRATIONS:
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     conn.commit()

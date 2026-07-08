@@ -27,11 +27,12 @@ pytest
    python -m valo scrape-event https://www.vlr.gg/event/2097/valorant-champions-2024 --limit 5
    python -m valo report
    ```
-4. **Then load the full events** (all four partnered leagues + Masters + Champions, 2023 onward):
+4. **Then load every event** listed in `config/events.csv` (partnered leagues + internationals, 2023 onward):
    ```bash
-   python -m valo scrape-event <event url> --region pacific      # league events
-   python -m valo scrape-event <event url>                       # internationals: no region
+   python -m valo scrape-events --dry-run     # check the list first
+   python -m valo scrape-events
    ```
+   Set `include` to 0 or 1 in the CSV to skip or add an event. Re-running is cheap: finished match pages come from the cache.
 
 ## Commands
 
@@ -39,9 +40,11 @@ pytest
 | --- | --- |
 | `init-db` | Creates `data/valo.db` from `src/valo/db/schema.sql` |
 | `scrape-event EVENT [--tier] [--region] [--limit]` | Lists an event's matches and loads every completed one |
-| `reparse` | Re-parses every cached page into the database, with no network (use after a parser fix) |
+| `scrape-events [--file] [--limit] [--dry-run]` | Loads every `include=1` event in `config/events.csv` |
+| `reparse` | Re-parses every cached page into the database, with no network (use after a parser fix). Only events with `include=1` are kept |
 | `save-fixture MATCH_ID` | Copies a match page into `tests/fixtures/real/` for the real-page tests |
-| `report` | Row counts, plus matches flagged with parse warnings |
+| `report [--category C]` | Row counts, coverage by year and region, and warnings grouped by category |
+| `purge-event EVENT_ID` | Deletes one event and its matches from the database; cached pages are kept |
 
 ## How scraping stays polite
 
@@ -57,4 +60,14 @@ Parsed now: event, stage, date, teams, series score, Bo format, veto steps, firs
 Filled later: seeds, bracket and `priority_source` (from Liquipedia), economy per round (VLR's economy tab),
 rosters and transfers, patches, and the active map pool for each event.
 
-Parse problems never crash a run. They are stored in `matches.parse_warnings` and listed by `report`.
+Parse problems never crash a run. They are stored in `matches.parse_warnings` as `category: detail` and counted by `report`:
+
+| Category | Meaning | What happens |
+| --- | --- | --- |
+| `note` | VLR admin note, e.g. lobby remake or missing stats | Kept in `matches.header_notes` |
+| `veto-missing` | No veto on the page | Picks come from the page's PICK markers if present |
+| `pick-mismatch` | Veto text and PICK marker disagree | The PICK marker wins (it sits on the map actually played) |
+| `players-incomplete` / `rounds-missing` | Partial stats for a map | Map kept for results; `maps.stats_complete = 0` keeps it out of stat features |
+| `score-mismatch`, `header` | Something structural is off | Look at the page |
+
+Showmatches are left out of the database entirely.

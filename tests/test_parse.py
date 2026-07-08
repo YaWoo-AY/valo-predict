@@ -62,13 +62,13 @@ def test_parse_players(synthetic_html):
 def test_score_mismatch_is_flagged(synthetic_html):
     html = synthetic_html.replace('match-header-vs-score-loser">1', 'match-header-vs-score-loser">0')
     rec = parse_match(html, 1)
-    assert any("series score" in w for w in rec.warnings)
+    assert any(w.startswith("score-mismatch:") for w in rec.warnings)
 
 
 def test_missing_sections_warn_not_crash():
     rec = parse_match("<html><body></body></html>", 7)
     assert rec.status == "upcoming" and rec.maps == []
-    assert "no veto summary" in rec.warnings
+    assert any(w.startswith("veto-missing:") for w in rec.warnings)
 
 
 # ---- loading ----------------------------------------------------------------
@@ -100,7 +100,7 @@ def test_warnings_stored_as_json(conn):
     rec = parse_match("<html></html>", 9)
     load_match(conn, rec)
     stored = conn.execute("SELECT parse_warnings FROM matches").fetchone()[0]
-    assert "no veto summary" in json.loads(stored)
+    assert any(w.startswith("veto-missing:") for w in json.loads(stored))
 
 
 # ---- event listing -------------------------------------------------------------
@@ -112,3 +112,24 @@ def test_event_listing():
               <a class="wf-module-item match-item" href="/353177/alpha-vs-bravo-test-masters-ubf"></a>"""
     items = parse_event_match_list(html)
     assert [(i["match_id"], i["completed"]) for i in items] == [(353177, True), (353178, False)]
+
+
+# ---- events file ----------------------------------------------------------------
+def test_read_events(tmp_path):
+    from valo.events import read_events
+    f = tmp_path / "events.csv"
+    f.write_text("url,region,tier,include,note\n# a comment\n"
+                 "/event/1494/champions-tour-2023-masters-tokyo,,1,1,international\n"
+                 "/event/matches/1998/emea-stage-1,EMEA,1,1,\n"
+                 "/event/2952/esports-world-cup-2026,,1,0,skip me\n", encoding="utf-8")
+    events = read_events(f)
+    assert [(e.event_id, e.region) for e in events] == [(1494, None), (1998, "emea")]
+    assert len(read_events(f, include_skipped=True)) == 3
+
+
+def test_bundled_events_file_is_valid():
+    from pathlib import Path
+    from valo.events import read_events
+    events = read_events(Path(__file__).parents[1] / "config" / "events.csv")
+    assert len(events) == len({e.event_id for e in events}), "duplicate event ids"
+    assert all(e.event_id != 2952 for e in events)  # EWC off by default
