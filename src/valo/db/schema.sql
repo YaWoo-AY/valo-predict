@@ -138,3 +138,62 @@ CREATE INDEX IF NOT EXISTS idx_matches_date  ON matches(date);
 CREATE INDEX IF NOT EXISTS idx_matches_event ON matches(event_id);
 CREATE INDEX IF NOT EXISTS idx_maps_match    ON maps(match_id);
 CREATE INDEX IF NOT EXISTS idx_pms_player    ON player_map_stats(player_id);
+
+-- ---- Phase 2: backtest output (rebuilt on every run; bt_runs keeps the history) ----
+CREATE TABLE IF NOT EXISTS bt_runs (
+    run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    model       TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    params      TEXT NOT NULL,                 -- JSON
+    metrics     TEXT NOT NULL                  -- JSON: per split, map / series_pre / series_post
+);
+
+CREATE TABLE IF NOT EXISTS bt_map_predictions (
+    model      TEXT NOT NULL,
+    run_id     INTEGER NOT NULL,
+    map_id     INTEGER NOT NULL,
+    match_id   INTEGER NOT NULL,
+    date       TEXT NOT NULL,
+    team_a     INTEGER NOT NULL,
+    team_b     INTEGER NOT NULL,
+    map_name   TEXT NOT NULL,
+    picked_by  INTEGER,
+    p_a        REAL NOT NULL,                  -- predicted before the map was played
+    a_won      INTEGER NOT NULL,
+    split      TEXT NOT NULL,
+    PRIMARY KEY (model, map_id)
+);
+
+CREATE TABLE IF NOT EXISTS bt_series_predictions (
+    model      TEXT NOT NULL,
+    run_id     INTEGER NOT NULL,
+    match_id   INTEGER NOT NULL,
+    date       TEXT NOT NULL,
+    team_a     INTEGER NOT NULL,
+    team_b     INTEGER NOT NULL,
+    best_of    INTEGER NOT NULL,
+    p_pre      REAL NOT NULL,                  -- before the veto
+    p_post     REAL NOT NULL,                  -- after the veto
+    score_dist TEXT NOT NULL,                  -- JSON, post-veto, e.g. {"2-0": 0.31, ...}
+    a_won      INTEGER NOT NULL,
+    split      TEXT NOT NULL,
+    PRIMARY KEY (model, match_id)
+);
+
+CREATE TABLE IF NOT EXISTS team_ratings (
+    model           TEXT NOT NULL,
+    team_id         INTEGER NOT NULL,
+    rating          REAL NOT NULL,
+    region_strength REAL NOT NULL,
+    maps_played     INTEGER NOT NULL,
+    PRIMARY KEY (model, team_id)
+);
+
+CREATE TABLE IF NOT EXISTS team_map_ratings (
+    model       TEXT NOT NULL,
+    team_id     INTEGER NOT NULL,
+    map_name    TEXT NOT NULL,
+    map_offset  REAL NOT NULL,
+    games       INTEGER NOT NULL,
+    PRIMARY KEY (model, team_id, map_name)
+);

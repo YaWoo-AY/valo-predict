@@ -1,0 +1,12 @@
+{
+  "_note": "Tuned by `python -m valo elo-backtest --tune` on map log loss over 2024 + H1 2025. Re-tune to refresh.",
+  "k": 16,
+  "k_map": 0,
+  "cold_maps": 5,
+  "cold_boost": 2.0,
+  "k_region": 0,
+  "season_revert": 0.5,
+  "new_team_gap": 50,
+  "pick_bonus": 20,
+  "margin_weight": 0.0
+}

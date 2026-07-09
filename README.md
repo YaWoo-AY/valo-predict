@@ -1,7 +1,22 @@
 # valo-predict
 
 Predicts pro Valorant results map by map, simulates each series, and tracks its own accuracy.
-This is **Phase 1: data foundation**: a polite VLR.gg scraper, a parser and a SQLite database.
+
+- **Phase 1, data foundation:** a polite VLR.gg scraper, a parser and a SQLite database.
+- **Phase 2, Elo baseline:** map-level Elo, a walk-forward backtest, and an internal Streamlit app.
+
+## Phase 2 quick start
+
+```bash
+pip install -e ".[dev,app]"            # adds pandas + streamlit
+python -m valo elo-backtest            # scores the baseline with config/elo_params.json
+python -m valo elo-backtest --tune     # re-tunes on 2024 + H1 2025 first (about 10 s)
+python -m valo ratings --top 20
+streamlit run streamlit_app/app.py     # internal tool: predictions, calibration, misses, ratings
+```
+
+Periods: 2023 burn-in (not scored) · 2024 train · Jan–Jun 2025 valid · **Jul 2025 onward test**.
+Parameters are tuned on train + valid only; the test numbers are the baseline later models must beat.
 
 ## Setup
 

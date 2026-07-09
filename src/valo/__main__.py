@@ -8,6 +8,8 @@
   reparse                         re-parse every cached match page into the database (no network)
   save-fixture MATCH_ID           copy a cached/downloaded match page into tests/fixtures/real/
   report [--category C]           row counts, coverage, and parse warnings grouped by category
+  elo-backtest [--tune]           run (and optionally re-tune) the Elo baseline; prints the scores
+  ratings [--region R] [--top N]  current Elo ratings
   purge-event EVENT_ID            delete an event and its matches from the database (cache kept)
 """
 from __future__ import annotations
@@ -182,6 +184,62 @@ def cmd_purge_event(args) -> None:
     print(f"removed event {args.event_id} and its {n} matches (cached pages are kept)")
 
 
+ELO_PARAMS_PATH = config.ROOT / "config" / "elo_params.json"
+
+
+def _load_elo_params():
+    from valo.ratings.elo import EloParams
+    if ELO_PARAMS_PATH.exists():
+        raw = json.loads(ELO_PARAMS_PATH.read_text(encoding="utf-8"))
+        return EloParams(**{k: v for k, v in raw.items() if not k.startswith("_")})
+    return EloParams()
+
+
+def cmd_elo_backtest(args) -> None:
+    from valo.evaluate.backtest import load_dataset, run, save, tune
+    conn = connect()
+    init_db(conn)
+    data = load_dataset(conn)
+    print(f"{len(data.matches)} matches, {sum(len(m.maps) for m in data.matches)} maps")
+    params = _load_elo_params()
+    if args.tune:
+        print("tuning on 2024 + H1 2025 (the test period is not used)...")
+        params = tune(data, start=params)
+        ELO_PARAMS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        ELO_PARAMS_PATH.write_text(json.dumps(
+            {"_note": "Tuned by `python -m valo elo-backtest --tune` on map log loss over 2024 + H1 2025.",
+             **params.to_dict()}, indent=2), encoding="utf-8")
+        print(f"saved {ELO_PARAMS_PATH}")
+    result = run(data, params)
+    run_id = save(conn, result)
+
+    print(f"\nElo backtest (run {run_id}); coin flip log loss = 0.6931")
+    print(f"{'split':7} {'kind':12} {'n':>5} {'log loss':>9} {'brier':>7} {'acc':>6} {'ECE':>6}")
+    for split in ("train", "valid", "test"):
+        for kind, m in result.metrics(split).items():
+            print(f"{split:7} {kind:12} {m['n']:>5} {m['log_loss']:>9.4f} {m['brier']:>7.4f} "
+                  f"{m['accuracy']:>6.3f} {m['ece']:>6.3f}")
+    print("\nThe test rows are the baseline every later model has to beat (Gate 2).")
+
+
+def cmd_ratings(args) -> None:
+    conn = connect()
+    init_db(conn)
+    rows = conn.execute(
+        """SELECT t.name, COALESCE(t.region, '?') AS region, r.rating + r.region_strength AS strength, r.maps_played,
+                  (SELECT MAX(date) FROM matches m WHERE m.team_a = t.team_id OR m.team_b = t.team_id) AS last_played
+           FROM team_ratings r JOIN teams t USING (team_id)
+           WHERE r.model = 'elo' AND (? IS NULL OR t.region = ?)
+           ORDER BY last_played >= ? DESC, strength DESC LIMIT ?""",
+        (args.region, args.region, args.active_since, args.top)).fetchall()
+    if not rows:
+        print("no ratings yet: run `python -m valo elo-backtest` first")
+        return
+    print(f"{'#':>3} {'team':28} {'region':9} {'rating':>7} {'maps':>5}  last played")
+    for i, r in enumerate(rows, start=1):
+        print(f"{i:>3} {r['name'][:28]:28} {r['region']:9} {r['strength']:>7.0f} {r['maps_played']:>5}  {r['last_played'][:10]}")
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     p = argparse.ArgumentParser(prog="valo")
@@ -207,6 +265,14 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("report")
     r.add_argument("--category", help="list every warning in one category, e.g. pick-mismatch")
     r.set_defaults(fn=cmd_report)
+    eb = sub.add_parser("elo-backtest")
+    eb.add_argument("--tune", action="store_true", help="re-tune parameters on 2024 + H1 2025 first")
+    eb.set_defaults(fn=cmd_elo_backtest)
+    rt = sub.add_parser("ratings")
+    rt.add_argument("--region", choices=["americas", "emea", "pacific", "china"])
+    rt.add_argument("--top", type=int, default=20)
+    rt.add_argument("--active-since", default="2026-01-01", help="teams that played since this date come first")
+    rt.set_defaults(fn=cmd_ratings)
     pe = sub.add_parser("purge-event")
     pe.add_argument("event_id", type=int)
     pe.set_defaults(fn=cmd_purge_event)
