@@ -9,6 +9,7 @@
   save-fixture MATCH_ID           copy a cached/downloaded match page into tests/fixtures/real/
   report [--category C]           row counts, coverage, and parse warnings grouped by category
   elo-backtest [--tune]           run (and optionally re-tune) the Elo baseline; prints the scores
+  map-backtest [--ablate]         map model + veto model + series odds, scored against Elo
   ratings [--region R] [--top N]  current Elo ratings
   purge-event EVENT_ID            delete an event and its matches from the database (cache kept)
 """
@@ -222,6 +223,40 @@ def cmd_elo_backtest(args) -> None:
     print("\nThe test rows are the baseline every later model has to beat (Gate 2).")
 
 
+def cmd_map_backtest(args) -> None:
+    from valo.evaluate import map_backtest as mb
+    from valo.evaluate.backtest import load_dataset, run as elo_run, save as elo_save
+    conn = connect()
+    init_db(conn)
+    params = _load_elo_params()
+    if args.ablate:
+        print("ablation on the validation period (Jan-Jun 2025); positive change = the group helps")
+        df = mb.ablate(conn, params)
+        for r in df.itertuples():
+            print(f"  {r.variant:22} log loss {r.log_loss:.4f}  change {r.change:+.4f} +/- {r.se:.4f}")
+        return
+    if conn.execute("SELECT COUNT(*) FROM bt_map_predictions WHERE model = 'elo'").fetchone()[0] == 0:
+        print("no Elo baseline yet: running it first")
+        elo_save(conn, elo_run(load_dataset(conn), params))
+    groups = args.groups.split(",") if args.groups else mb.DEFAULT_GROUPS
+    print(f"map model features: {', '.join(groups)}  (monthly refits; takes about a minute)")
+    res = mb.run(conn, params, groups=groups, C=args.C)
+    run_id = mb.save(conn, res, {"groups": groups, "C": args.C})
+    print(f"\nmap model vs Elo (run {run_id}); coin flip log loss = 0.6931")
+    print(f"{'split':6} {'prediction':12} {'n':>5} {'log loss':>9} {'brier':>7} {'acc':>6} {'ECE':>6}")
+    for split in mb.SCORED_SPLITS:
+        for kind, m in mb.compare_to_elo(conn, res, split).items():
+            print(f"{split:6} {kind:12} {m['n']:>5} {m['log_loss']:>9.4f} {m['brier']:>7.4f} "
+                  f"{m['accuracy']:>6.3f} {m['ece']:>6.3f}")
+    v = res.veto_ll
+    if v["steps"]:
+        print(f"\nveto model, test: {v['model'] / v['steps']:.3f} log-likelihood per choice "
+              f"(uniform guess {v['uniform'] / v['steps']:.3f})")
+    print("\nweights (standardised):")
+    for f, w in sorted(res.coefficients.items(), key=lambda kv: -abs(kv[1])):
+        print(f"  {f:20} {w:+.3f}")
+
+
 def cmd_ratings(args) -> None:
     conn = connect()
     init_db(conn)
@@ -268,6 +303,11 @@ def main(argv: list[str] | None = None) -> None:
     eb = sub.add_parser("elo-backtest")
     eb.add_argument("--tune", action="store_true", help="re-tune parameters on 2024 + H1 2025 first")
     eb.set_defaults(fn=cmd_elo_backtest)
+    mbp = sub.add_parser("map-backtest")
+    mbp.add_argument("--groups", help="comma-separated feature groups (default: the chosen set)")
+    mbp.add_argument("--C", type=float, default=0.03, help="logistic regression regularisation")
+    mbp.add_argument("--ablate", action="store_true", help="drop-one-group ablation on the validation period")
+    mbp.set_defaults(fn=cmd_map_backtest)
     rt = sub.add_parser("ratings")
     rt.add_argument("--region", choices=["americas", "emea", "pacific", "china"])
     rt.add_argument("--top", type=int, default=20)
