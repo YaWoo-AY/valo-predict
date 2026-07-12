@@ -117,3 +117,15 @@ def ratings_df(conn: sqlite3.Connection, region: str | None = None, active_since
 def team_names(conn: sqlite3.Connection) -> list[str]:
     return [r[0] for r in conn.execute(
         "SELECT DISTINCT t.name FROM teams t JOIN matches m ON t.team_id IN (m.team_a, m.team_b) ORDER BY t.name")]
+
+
+def available_models(conn: sqlite3.Connection) -> list[str]:
+    """Models with a saved backtest, newest-first preference: map_lr before elo."""
+    found = [r[0] for r in conn.execute("SELECT DISTINCT model FROM bt_runs")]
+    order = ["map_lr", "elo"]
+    return [m for m in order if m in found] + [m for m in found if m not in order]
+
+
+def splits(conn: sqlite3.Connection, model: str) -> list[str]:
+    have = {r[0] for r in conn.execute("SELECT DISTINCT split FROM bt_series_predictions WHERE model = ?", (model,))}
+    return [s for s in ("test", "valid", "train", "burnin") if s in have]
