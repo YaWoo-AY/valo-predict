@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import sqlite3
+
 import pytest
+
+from valo.db import init_db
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -62,3 +66,26 @@ def synthetic_html() -> str:
         _map(5003, "Haven", None, 13, 11, [("a", "t", "elim")]),
     ])
     return base.replace("<!-- MAP_TEMPLATE -->", maps)
+
+
+@pytest.fixture
+def league_db():
+    conn = sqlite3.connect(":memory:")
+    init_db(conn)
+    conn.execute("INSERT INTO events (event_id, name, tier, region) VALUES (1, 'League', 1, 'emea')")
+    for t in (1, 2):
+        conn.execute("INSERT INTO teams (team_id, name) VALUES (?, ?)", (t, f"T{t}"))
+    map_id = 100
+    for i, year in enumerate(["2023", "2024", "2025", "2025"] * 6):
+        mid = 1000 + i
+        month = "03" if i % 2 else "09"
+        conn.execute("""INSERT INTO matches (match_id, event_id, date, team_a, team_b, best_of, score_a, score_b, winner)
+                        VALUES (?, 1, ?, 1, 2, 3, 2, 0, 1)""", (mid, f"{year}-{month}-{10 + i % 15:02d}T10:00:00Z"))
+        conn.executemany("INSERT INTO vetoes (match_id, step, team_id, action, map) VALUES (?, ?, ?, ?, ?)",
+                         [(mid, 1, 1, "pick", "Ascent"), (mid, 2, 2, "pick", "Bind"), (mid, 3, None, "decider", "Haven")])
+        for order, (name, picker) in enumerate([("Ascent", 1), ("Bind", 2)], start=1):
+            map_id += 1
+            conn.execute("""INSERT INTO maps (map_id, match_id, map_name, map_order, picked_by, score_a, score_b, winner)
+                            VALUES (?, ?, ?, ?, ?, 13, 7, 1)""", (map_id, mid, name, order, picker))
+    conn.commit()
+    return conn
