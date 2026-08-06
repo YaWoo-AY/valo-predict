@@ -4,6 +4,8 @@ Predicts pro Valorant results map by map, simulates each series, and tracks its 
 
 - **Phase 1, data foundation:** a polite VLR.gg scraper, a parser and a SQLite database.
 - **Phase 2, Elo baseline:** map-level Elo, a walk-forward backtest, and an internal Streamlit app.
+- **Phase 3, map model:** point-in-time features, a logistic-regression map model refitted monthly,
+  a veto model, and exact pre-veto series odds over every possible veto.
 
 ## Phase 2 quick start
 
@@ -14,6 +16,29 @@ python -m valo elo-backtest --tune     # re-tunes on 2024 + H1 2025 first (about
 python -m valo ratings --top 20
 streamlit run streamlit_app/app.py     # internal tool: predictions, calibration, misses, ratings
 ```
+
+## Phase 3 quick start
+
+```bash
+python -m valo map-backtest            # about a minute; scores map + series odds against Elo
+python -m valo map-backtest --ablate   # drop-one-feature-group test on the validation period
+streamlit run streamlit_app/app.py     # pick "Map model" in the sidebar
+```
+
+Results on the test period (Jul 2025 onward):
+
+| Prediction | Elo | Map model |
+| --- | --- | --- |
+| Map, log loss | 0.678 | **0.675** (-0.003 +/- 0.002) |
+| Series pre-veto, log loss | 0.664 | **0.653** (-0.011 +/- 0.006) |
+| Series pre-veto, accuracy | 59.7% | **63.2%** |
+
+Feature groups kept (chosen on the validation period): team strength, pick and side, players,
+context. Dropped: map-pool win rates (teams ban their weak maps, so played maps carry little
+extra signal) and round stats (pistol, attack, defence: already captured by strength).
+
+Veto formats: `bo3`, `bo5`, `bo5_adv` (upper-bracket team bans twice). A match's active map pool
+is the set of maps in its own 7-step veto, which handles pools that rotate mid-event.
 
 Periods: 2023 burn-in (not scored) · 2024 train · Jan–Jun 2025 valid · **Jul 2025 onward test**.
 Parameters are tuned on train + valid only; the test numbers are the baseline later models must beat.
