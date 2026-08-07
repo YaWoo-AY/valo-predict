@@ -1,5 +1,5 @@
 {
-  "_note": "Tuned by `python -m valo elo-backtest --tune` on map log loss over 2024 + H1 2025. Re-tune to refresh.",
+  "_note": "Candidate v2 (Phase 4): v1 tuned on 2024 + H1 2025, plus a new-team cold start (20 maps at 1.5x k) chosen on reasoning and checked to be neutral on the dev periods. Unproven until holdout-report.",
   "k": 16,
   "k_map": 0,
   "cold_maps": 5,
@@ -8,5 +8,7 @@
   "season_revert": 0.5,
   "new_team_gap": 50,
   "pick_bonus": 20,
-  "margin_weight": 0.0
+  "margin_weight": 0.0,
+  "team_cold_maps": 20,
+  "team_cold_boost": 1.5
 }
