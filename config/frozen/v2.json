@@ -1,0 +1,35 @@
+{
+  "version": "v2",
+  "frozen_at": "2026-11-29T08:57:30+00:00",
+  "note": "Candidate: v1 + new-team cold start (20 maps, 1.5x k) + experience cap 80. Chosen on reasoning; neutral on dev periods. Confirm on 2027+ holdout.",
+  "elo": {
+    "k": 16,
+    "k_map": 0,
+    "cold_maps": 5,
+    "cold_boost": 2.0,
+    "k_region": 0,
+    "season_revert": 0.5,
+    "new_team_gap": 50,
+    "pick_bonus": 20,
+    "margin_weight": 0.0,
+    "team_cold_maps": 0,
+    "team_cold_boost": 1.0
+  },
+  "map_model": {
+    "groups": [
+      "strength",
+      "pick_side",
+      "players",
+      "context"
+    ],
+    "C": 0.03
+  },
+  "features": {
+    "half_life": 180.0,
+    "map_prior_strength": 5.0,
+    "round_prior_strength": 40.0,
+    "player_prior_strength": 8.0,
+    "k_region": 8.0,
+    "experience_cap": null
+  }
+}
