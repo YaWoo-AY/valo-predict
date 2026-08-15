@@ -1,0 +1,13 @@
+{
+  "_note": "Map-model settings used by `map-backtest`. v2 candidate: experience counts at most 80 maps, so teams that qualify via play-ins are not marked down for being new. Neutral on the dev periods.",
+  "groups": [
+    "strength",
+    "pick_side",
+    "players",
+    "context"
+  ],
+  "C": 0.03,
+  "features": {
+    "experience_cap": 80
+  }
+}
