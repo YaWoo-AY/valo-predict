@@ -6,7 +6,8 @@ used: the whole history is one walk forward. The calendar is split into:
     burn-in   2023            ratings settle; not scored
     train     2024            | tuning objective: log loss over both. Every prediction is made
     valid     2025-01 .. 06   | before its result is seen, so both are out-of-sample for Elo.
-    test      2025-07 .. now  the reported number; never used for any choice
+    test      2025-07 .. 2026 reported; SPENT (examined while diagnosing misses, Nov 2026)
+    holdout   2027 onward     untouched; only `holdout-report` scores it, to confirm fixes
 
 Tuning on valid alone (about 750 maps) overfit: K ran to the edge of the grid and the
 test score got worse. Two periods (about 1,860 maps) give a steadier objective.
@@ -29,14 +30,19 @@ from valo.evaluate.metrics import calibration, summarise
 from valo.ratings.elo import EloModel, EloParams
 from valo.ratings.series import series_score_distribution
 
-SPLITS = [("burnin", "2024-01-01"), ("train", "2025-01-01"), ("valid", "2025-07-01"), ("test", "9999")]
+SPLITS = [("burnin", "2024-01-01"), ("train", "2025-01-01"), ("valid", "2025-07-01"), ("test", "2027-01-01"),
+          ("holdout", "9999")]
+# The test period was examined while diagnosing misses (Nov 2026), so it is "spent": still
+# reported, but no longer an unbiased score. The holdout (2027 onward) had not been played
+# when the model was frozen; only `holdout-report` looks at it, to confirm or reject fixes.
+SPENT = {"test"}
 
 
 def split_of(date: str) -> str:
     for name, end in SPLITS:
         if date < end:
             return name
-    return "test"
+    return "holdout"
 
 
 @dataclass
@@ -154,6 +160,8 @@ GRID = {
     "new_team_gap": [0, 50, 100, 150],
     "pick_bonus": [0, 10, 20, 30, 45],
     "margin_weight": [0.0, 0.25, 0.5, 0.75, 1.0],
+    "team_cold_maps": [0, 10, 20, 40],
+    "team_cold_boost": [1.0, 1.5, 2.0, 3.0],
 }
 
 
@@ -184,7 +192,12 @@ def tune(data: Dataset, start: EloParams | None = None, passes: int = 10, verbos
 
 # ---- persistence ------------------------------------------------------------
 def save(conn: sqlite3.Connection, result: BacktestResult, model_name: str = "elo") -> int:
-    metrics = {s: result.metrics(s) for s in ("train", "valid", "test")}
+    """Store predictions for the app. Holdout predictions are never stored or summarised here:
+    only `holdout-report` looks at them, so they cannot leak into development."""
+    result = BacktestResult(result.params, [p for p in result.map_preds if p["split"] != "holdout"],
+                            [p for p in result.series_preds if p["split"] != "holdout"], result.model)
+    metrics = {s: result.metrics(s) for s in ("train", "valid", "test")
+               if any(p["split"] == s for p in result.series_preds)}
     test_map = [p for p in result.map_preds if p["split"] == "test"]
     metrics["test_calibration"] = calibration([p["p_a"] for p in test_map], [p["a_won"] for p in test_map])
     with conn:

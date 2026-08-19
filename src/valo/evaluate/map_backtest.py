@@ -28,7 +28,7 @@ from valo.ratings.series import series_score_distribution
 
 # Chosen on the validation period (see README): groups that hurt when dropped are kept.
 DEFAULT_GROUPS = ["strength", "pick_side", "players", "context"]
-SCORED_SPLITS = ("valid", "test")
+SCORED_SPLITS = ("valid", "test")   # development output; the holdout is only scored by holdout-report
 
 
 @dataclass
@@ -74,21 +74,22 @@ class Phase3Result:
 
 
 def run(conn: sqlite3.Connection, elo_params: EloParams, groups: list[str] | None = None, C: float = 0.03,
-        verbose: bool = True) -> Phase3Result:
+        verbose: bool = True, include_holdout: bool = False, feature_cfg=None) -> Phase3Result:
     features = [f for g in (groups or DEFAULT_GROUPS) for f in FEATURE_GROUPS[g]]
+    scored = SCORED_SPLITS + (("holdout",) if include_holdout else ())
     data = load_dataset(conn)
     lineups, rounds, ratings = load_side_tables(conn)
-    builder = FeatureBuilder(data, elo_params, None, lineups, rounds, ratings)
+    builder = FeatureBuilder(data, elo_params, feature_cfg, lineups, rounds, ratings)
     df = pd.DataFrame(builder.walk())
     df["month"] = df["date"].str[:7]
 
-    months = sorted(df.loc[df["split"].isin(SCORED_SPLITS), "month"].unique())
+    months = sorted(df.loc[df["split"].isin(scored), "month"].unique())
     models = {mon: MapModel(features, "lr", C).fit(df[df["month"] < mon]) for mon in months}
     if verbose:
         print(f"  fitted {len(models)} monthly map models")
     df["p_map"] = float("nan")
     for mon, model in models.items():
-        idx = df.index[(df["month"] == mon) & df["split"].isin(SCORED_SPLITS)]
+        idx = df.index[(df["month"] == mon) & df["split"].isin(scored)]
         if len(idx):
             df.loc[idx, "p_map"] = model.predict(df.loc[idx])
 
@@ -100,7 +101,7 @@ def run(conn: sqlite3.Connection, elo_params: EloParams, groups: list[str] | Non
     def on_match(st, m, day):
         info = vetoes.get(m.match_id)
         mon = m.date[:7]
-        model = models.get(mon) if split_of(m.date) in SCORED_SPLITS else None
+        model = models.get(mon) if split_of(m.date) in scored else None
         if info and model is not None:
             pool = info.pool or sorted({mp for _, _, mp in info.steps})
             # Map odds for every (map, picker) the veto could produce; side unknown pre-veto.
@@ -148,8 +149,8 @@ def run(conn: sqlite3.Connection, elo_params: EloParams, groups: list[str] | Non
             veto_model.observe(info.steps, day)
 
     builder.walk(on_match=on_match)
-    final = MapModel(features, "lr", C).fit(df[df["split"] != "test"])
-    return Phase3Result(df[df["split"].isin(SCORED_SPLITS)].copy(), pd.DataFrame(series_rows), veto_ll,
+    final = MapModel(features, "lr", C).fit(df[~df["split"].isin(("test", "holdout"))])
+    return Phase3Result(df[df["split"].isin(scored)].copy(), pd.DataFrame(series_rows), veto_ll,
                         final.coefficients(), features)
 
 
@@ -208,7 +209,7 @@ def save(conn: sqlite3.Connection, res: Phase3Result, params: dict, model_name: 
 __all__ = ["run", "save", "compare_to_elo", "FORMATS", "DEFAULT_GROUPS"]
 
 
-def ablate(conn: sqlite3.Connection, elo_params: EloParams, C: float = 0.03) -> pd.DataFrame:
+def ablate(conn: sqlite3.Connection, elo_params: EloParams, C: float = 0.03, feature_cfg=None) -> pd.DataFrame:
     """Map-level ablation on the validation period only: refit monthly without each group.
 
     The test period is never used here, so this is safe to use for choosing features.
@@ -218,7 +219,7 @@ def ablate(conn: sqlite3.Connection, elo_params: EloParams, C: float = 0.03) -> 
 
     data = load_dataset(conn)
     lineups, rounds, ratings = load_side_tables(conn)
-    df = pd.DataFrame(FeatureBuilder(data, elo_params, None, lineups, rounds, ratings).walk())
+    df = pd.DataFrame(FeatureBuilder(data, elo_params, feature_cfg, lineups, rounds, ratings).walk())
     df["month"] = df["date"].str[:7]
     months = sorted(df.loc[df["split"] == "valid", "month"].unique())
 
