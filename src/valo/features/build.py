@@ -73,6 +73,7 @@ class FeatureConfig:
     round_prior_strength: float = 40.0
     player_prior_strength: float = 8.0
     k_region: float = 8.0             # region-strength step on cross-region maps
+    experience_cap: float | None = None  # count at most this many maps of experience (None = no cap)
 
 
 @dataclass
@@ -152,7 +153,8 @@ class FeatureBuilder:
         f["continuity_diff"] = (la[1] - lb[1]) / 5.0
         f["standin_diff"] = (la[2] - lb[2]) / 5.0
 
-        f["experience_diff"] = math.log1p(st.total_maps[a]) - math.log1p(st.total_maps[b])
+        cap = c.experience_cap if c.experience_cap is not None else float("inf")
+        f["experience_diff"] = math.log1p(min(st.total_maps[a], cap)) - math.log1p(min(st.total_maps[b], cap))
         def rest(t: int) -> float:
             last = st.last_day.get(t)
             return math.log1p(min(day - last, 60.0)) if last is not None else math.log1p(60.0)
