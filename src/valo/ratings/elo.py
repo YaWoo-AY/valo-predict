@@ -11,7 +11,8 @@ Win expectation for team A on a map:
       shift every team of a region, not just the teams that travelled.
 - New-season reversion pulls R and O partway back to the mean each calendar year.
 - A team first seen after the opening season (e.g. a promoted team) starts below
-  its region's average by new_team_gap.
+  its region's average by new_team_gap, and its rating moves faster for its first
+  team_cold_maps maps (team_cold_boost x k) so it finds its level quickly.
 """
 from __future__ import annotations
 
@@ -32,6 +33,8 @@ class EloParams:
     new_team_gap: float = 50.0     # promoted / new team starts this far below its region average
     pick_bonus: float = 0.0        # Elo points for the team that picked the map (post-veto only)
     margin_weight: float = 0.0     # 0 = update on win/loss only; 1 = on round share (13-3 counts more than 14-12)
+    team_cold_maps: int = 0        # a team's first N maps use a boosted step, so new teams find their level fast
+    team_cold_boost: float = 1.0   # multiplier on k during a team's cold start (1 = off)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -107,8 +110,11 @@ class EloModel:
             outcome = (1 - self.params.margin_weight) * outcome + self.params.margin_weight * share
         delta = outcome - p
         prm = self.params
-        self.rating[a] += prm.k * delta
-        self.rating[b] -= prm.k * delta
+        def step(team: int) -> float:
+            cold = self.maps_played.get(team, 0) < prm.team_cold_maps
+            return prm.k * (prm.team_cold_boost if cold else 1.0)
+        self.rating[a] += step(a) * delta
+        self.rating[b] -= step(b) * delta
         for team, sign in ((a, 1.0), (b, -1.0)):
             key = (team, map_name)
             n = self.map_games.get(key, 0)
