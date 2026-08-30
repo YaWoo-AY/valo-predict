@@ -10,6 +10,8 @@
   report [--category C]           row counts, coverage, and parse warnings grouped by category
   elo-backtest [--tune]           run (and optionally re-tune) the Elo baseline; prints the scores
   map-backtest [--ablate]         map model + veto model + series odds, scored against Elo
+  freeze NAME [--note]            save the current settings as a frozen version (never overwritten)
+  holdout-report [--frozen v1]    score frozen vs current settings on 2027+ matches (the only holdout view)
   ratings [--region R] [--top N]  current Elo ratings
   purge-event EVENT_ID            delete an event and its matches from the database (cache kept)
 """
@@ -220,7 +222,8 @@ def cmd_elo_backtest(args) -> None:
         for kind, m in result.metrics(split).items():
             print(f"{split:7} {kind:12} {m['n']:>5} {m['log_loss']:>9.4f} {m['brier']:>7.4f} "
                   f"{m['accuracy']:>6.3f} {m['ece']:>6.3f}")
-    print("\nThe test rows are the baseline every later model has to beat (Gate 2).")
+    print("\ntest = Jul 2025-2026, SPENT: examined while diagnosing misses, so no longer an unbiased score.")
+    print("Choose changes on train/valid; confirm them with `python -m valo holdout-report` on 2027+ matches.")
 
 
 def cmd_map_backtest(args) -> None:
@@ -231,23 +234,27 @@ def cmd_map_backtest(args) -> None:
     params = _load_elo_params()
     if args.ablate:
         print("ablation on the validation period (Jan-Jun 2025); positive change = the group helps")
-        df = mb.ablate(conn, params)
+        _, C, fcfg = _load_map_settings()
+        df = mb.ablate(conn, params, C=C, feature_cfg=fcfg)
         for r in df.itertuples():
             print(f"  {r.variant:22} log loss {r.log_loss:.4f}  change {r.change:+.4f} +/- {r.se:.4f}")
         return
     if conn.execute("SELECT COUNT(*) FROM bt_map_predictions WHERE model = 'elo'").fetchone()[0] == 0:
         print("no Elo baseline yet: running it first")
         elo_save(conn, elo_run(load_dataset(conn), params))
-    groups = args.groups.split(",") if args.groups else mb.DEFAULT_GROUPS
+    groups, C, fcfg = _load_map_settings()
+    groups = args.groups.split(",") if args.groups else groups
+    C = args.C if args.C is not None else C
     print(f"map model features: {', '.join(groups)}  (monthly refits; takes about a minute)")
-    res = mb.run(conn, params, groups=groups, C=args.C)
-    run_id = mb.save(conn, res, {"groups": groups, "C": args.C})
+    res = mb.run(conn, params, groups=groups, C=C, feature_cfg=fcfg)
+    run_id = mb.save(conn, res, {"groups": groups, "C": C})
     print(f"\nmap model vs Elo (run {run_id}); coin flip log loss = 0.6931")
     print(f"{'split':6} {'prediction':12} {'n':>5} {'log loss':>9} {'brier':>7} {'acc':>6} {'ECE':>6}")
     for split in mb.SCORED_SPLITS:
         for kind, m in mb.compare_to_elo(conn, res, split).items():
             print(f"{split:6} {kind:12} {m['n']:>5} {m['log_loss']:>9.4f} {m['brier']:>7.4f} "
                   f"{m['accuracy']:>6.3f} {m['ece']:>6.3f}")
+    print("\ntest = Jul 2025-2026, SPENT (examined while diagnosing misses). Decide on valid; confirm on the holdout.")
     v = res.veto_ll
     if v["steps"]:
         print(f"\nveto model, test: {v['model'] / v['steps']:.3f} log-likelihood per choice "
@@ -255,6 +262,56 @@ def cmd_map_backtest(args) -> None:
     print("\nweights (standardised):")
     for f, w in sorted(res.coefficients.items(), key=lambda kv: -abs(kv[1])):
         print(f"  {f:20} {w:+.3f}")
+
+
+MAP_MODEL_PATH = config.ROOT / "config" / "map_model.json"
+FROZEN_DIR = config.ROOT / "config" / "frozen"
+
+
+def _load_map_settings():
+    from valo.features.build import FeatureConfig
+    from valo.evaluate import map_backtest as mb
+    raw = json.loads(MAP_MODEL_PATH.read_text(encoding="utf-8")) if MAP_MODEL_PATH.exists() else {}
+    return (raw.get("groups", mb.DEFAULT_GROUPS), float(raw.get("C", 0.03)),
+            FeatureConfig(**raw.get("features", {})))
+
+
+def cmd_freeze(args) -> None:
+    from valo.evaluate.holdout import freeze, model_config
+    groups, C, fcfg = _load_map_settings()
+    path = FROZEN_DIR / f"{args.name}.json"
+    rec = freeze(path, args.name, model_config(_load_elo_params(), groups, C, fcfg), args.note or "")
+    print(f"froze {args.name} at {rec['frozen_at']} -> {path}")
+
+
+def cmd_holdout_report(args) -> None:
+    from valo.evaluate.holdout import MIN_HOLDOUT_SERIES, compare, holdout_predictions, load_frozen, model_config
+    conn = connect()
+    init_db(conn)
+    frozen_path = FROZEN_DIR / f"{args.frozen}.json"
+    if not frozen_path.exists():
+        print(f"no frozen version at {frozen_path}: run `python -m valo freeze {args.frozen}` first")
+        return
+    frozen_cfg = load_frozen(frozen_path)
+    groups, C, fcfg = _load_map_settings()
+    cand_cfg = model_config(_load_elo_params(), groups, C, fcfg)
+    n = conn.execute("SELECT COUNT(*) FROM matches WHERE date >= '2027-01-01' AND status = 'completed'").fetchone()[0]
+    print(f"holdout: {n} completed matches from 2027-01-01 (frozen {args.frozen}, {frozen_cfg['frozen_at'][:10]})")
+    if n == 0:
+        print("nothing to score yet: scrape the 2027 events, then re-run")
+        return
+    print("scoring the frozen version and the current candidate (two full walk-forwards)...")
+    rows = compare(holdout_predictions(conn, frozen_cfg), holdout_predictions(conn, cand_cfg))
+    print(f"\n{'prediction':20} {'n':>5} {args.frozen:>9} {'candidate':>10} {'diff':>8} {'+/-':>7}")
+    for r in rows:
+        if not r["n"]:
+            print(f"{r['kind']:20} {0:>5}")
+            continue
+        print(f"{r['kind']:20} {r['n']:>5} {r['frozen']:>9.4f} {r['candidate']:>10.4f} {r['diff']:>+8.4f} {r['se']:>7.4f}")
+    series_n = next((r["n"] for r in rows if r["kind"].startswith("series (pre")), 0)
+    print("\nnegative diff = the candidate is better. A fix counts as proven when diff is below zero by")
+    print("about 2 standard errors" + (f"; with only {series_n} series that is unlikely yet: wait for more matches."
+                                       if series_n < MIN_HOLDOUT_SERIES else "."))
 
 
 def cmd_ratings(args) -> None:
@@ -305,9 +362,16 @@ def main(argv: list[str] | None = None) -> None:
     eb.set_defaults(fn=cmd_elo_backtest)
     mbp = sub.add_parser("map-backtest")
     mbp.add_argument("--groups", help="comma-separated feature groups (default: the chosen set)")
-    mbp.add_argument("--C", type=float, default=0.03, help="logistic regression regularisation")
+    mbp.add_argument("--C", type=float, default=None, help="logistic regression regularisation")
     mbp.add_argument("--ablate", action="store_true", help="drop-one-group ablation on the validation period")
     mbp.set_defaults(fn=cmd_map_backtest)
+    fz = sub.add_parser("freeze")
+    fz.add_argument("name", help="version name, e.g. v1")
+    fz.add_argument("--note", default="")
+    fz.set_defaults(fn=cmd_freeze)
+    hr = sub.add_parser("holdout-report")
+    hr.add_argument("--frozen", default="v1")
+    hr.set_defaults(fn=cmd_holdout_report)
     rt = sub.add_parser("ratings")
     rt.add_argument("--region", choices=["americas", "emea", "pacific", "china"])
     rt.add_argument("--top", type=int, default=20)
