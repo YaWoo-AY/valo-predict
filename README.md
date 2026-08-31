@@ -40,6 +40,24 @@ extra signal) and round stats (pistol, attack, defence: already captured by stre
 Veto formats: `bo3`, `bo5`, `bo5_adv` (upper-bracket team bans twice). A match's active map pool
 is the set of maps in its own 7-step veto, which handles pools that rotate mid-event.
 
+## Evaluation protocol (from Phase 4)
+
+| Period | Dates | Use |
+| --- | --- | --- |
+| burn-in | 2023 | ratings settle; not scored |
+| train + valid | 2024 – Jun 2025 | **the only periods used to choose anything** |
+| test | Jul 2025 – 2026 | reported, but **spent**: examined while diagnosing misses (Nov 2026) |
+| holdout | 2027 onward | never shown by normal commands; only `holdout-report` scores it |
+
+```bash
+python -m valo freeze v3 --note "what changed"   # lock settings before new data arrives (never overwritten)
+python -m valo holdout-report --frozen v1        # frozen version vs current settings, on 2027+ matches
+```
+
+Frozen so far: `v1` (Phase 3 as delivered) and `v2` (v1 + new-team cold start + experience cap 80,
+the current candidate). A fix counts as proven only when it beats the frozen version on the holdout
+by about two standard errors. Current settings live in `config/elo_params.json` and `config/map_model.json`.
+
 Periods: 2023 burn-in (not scored) · 2024 train · Jan–Jun 2025 valid · **Jul 2025 onward test**.
 Parameters are tuned on train + valid only; the test numbers are the baseline later models must beat.
 
