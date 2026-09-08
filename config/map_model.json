@@ -1,5 +1,5 @@
 {
-  "_note": "Map-model settings used by `map-backtest`. v2 candidate: experience counts at most 80 maps, so teams that qualify via play-ins are not marked down for being new. Neutral on the dev periods.",
+  "_note": "Map-model settings used by `map-backtest` (candidate v3). v2 + experience cap 80; v3 also drops region_diff: near-zero, wrong-sign weight, neutral on dev (+0.0002 series), but it extrapolated to ~14-point swings in late-2026 cross-region matchups.",
   "groups": [
     "strength",
     "pick_side",
@@ -9,5 +9,8 @@
   "C": 0.03,
   "features": {
     "experience_cap": 80
-  }
+  },
+  "exclude": [
+    "region_diff"
+  ]
 }
