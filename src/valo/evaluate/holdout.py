@@ -30,8 +30,9 @@ from valo.ratings.elo import EloParams
 MIN_HOLDOUT_SERIES = 40   # below this, differences are mostly noise
 
 
-def model_config(elo_params: EloParams, groups: list[str], C: float, feature_cfg: FeatureConfig) -> dict:
-    return {"elo": elo_params.to_dict(), "map_model": {"groups": list(groups), "C": C},
+def model_config(elo_params: EloParams, groups: list[str], C: float, feature_cfg: FeatureConfig,
+                 exclude: list[str] | None = None) -> dict:
+    return {"elo": elo_params.to_dict(), "map_model": {"groups": list(groups), "C": C, "exclude": list(exclude or [])},
             "features": asdict(feature_cfg)}
 
 
@@ -49,9 +50,9 @@ def load_frozen(path: Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _parts(config: dict) -> tuple[EloParams, list[str], float, FeatureConfig]:
+def _parts(config: dict) -> tuple[EloParams, list[str], float, FeatureConfig, list[str]]:
     return (EloParams(**config["elo"]), config["map_model"]["groups"], config["map_model"]["C"],
-            FeatureConfig(**config.get("features", {})))
+            FeatureConfig(**config.get("features", {})), config["map_model"].get("exclude", []))
 
 
 def _ll(p: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -61,9 +62,10 @@ def _ll(p: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 def holdout_predictions(conn: sqlite3.Connection, config: dict) -> dict[str, dict[int, tuple[float, int]]]:
     """{kind: {id: (p, outcome)}} for the holdout, for one model version."""
-    ep, groups, C, fcfg = _parts(config)
+    ep, groups, C, fcfg, exclude = _parts(config)
     elo = elo_run(load_dataset(conn), ep)
-    res = mb.run(conn, ep, groups=groups, C=C, verbose=False, include_holdout=True, feature_cfg=fcfg)
+    res = mb.run(conn, ep, groups=groups, C=C, verbose=False, include_holdout=True, feature_cfg=fcfg,
+                 exclude=exclude)
     mp = res.map_preds[res.map_preds["split"] == "holdout"]
     sp = res.series_preds[res.series_preds["split"] == "holdout"] if not res.series_preds.empty else res.series_preds
     return {
