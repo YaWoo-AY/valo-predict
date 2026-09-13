@@ -74,8 +74,9 @@ class Phase3Result:
 
 
 def run(conn: sqlite3.Connection, elo_params: EloParams, groups: list[str] | None = None, C: float = 0.03,
-        verbose: bool = True, include_holdout: bool = False, feature_cfg=None) -> Phase3Result:
-    features = [f for g in (groups or DEFAULT_GROUPS) for f in FEATURE_GROUPS[g]]
+        verbose: bool = True, include_holdout: bool = False, feature_cfg=None,
+        exclude: list[str] | None = None) -> Phase3Result:
+    features = [f for g in (groups or DEFAULT_GROUPS) for f in FEATURE_GROUPS[g] if f not in (exclude or [])]
     scored = SCORED_SPLITS + (("holdout",) if include_holdout else ())
     data = load_dataset(conn)
     lineups, rounds, ratings = load_side_tables(conn)
