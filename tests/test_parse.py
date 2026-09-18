@@ -68,7 +68,8 @@ def test_score_mismatch_is_flagged(synthetic_html):
 def test_missing_sections_warn_not_crash():
     rec = parse_match("<html><body></body></html>", 7)
     assert rec.status == "upcoming" and rec.maps == []
-    assert any(w.startswith("veto-missing:") for w in rec.warnings)
+    # no veto or score is normal before a match, so no warning for those
+    assert not any(w.startswith("veto-missing:") for w in rec.warnings)
 
 
 # ---- loading ----------------------------------------------------------------
@@ -96,8 +97,9 @@ def test_load_round_trip(conn, synthetic_html):
     assert conn.execute("SELECT tier FROM events").fetchone()[0] == 1
 
 
-def test_warnings_stored_as_json(conn):
-    rec = parse_match("<html></html>", 9)
+def test_warnings_stored_as_json(conn, synthetic_html):
+    import re
+    rec = parse_match(re.sub(r'<div class="match-header-note">.*?</div>', "", synthetic_html), 9)  # played, no veto
     load_match(conn, rec)
     stored = conn.execute("SELECT parse_warnings FROM matches").fetchone()[0]
     assert any(w.startswith("veto-missing:") for w in json.loads(stored))
