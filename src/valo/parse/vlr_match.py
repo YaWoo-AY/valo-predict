@@ -341,6 +341,9 @@ def parse_match(html: str, match_id: int) -> MatchRecord:
         rec.status = "showmatch"
     elif not rec.maps:
         rec.status = "forfeit" if rec.score_a is not None and rec.score_b is not None else "upcoming"
+        if rec.status == "upcoming":   # no veto or score yet is normal before a match
+            rec.warnings = [w for w in rec.warnings
+                            if not w.startswith(("veto-missing:", "header: no series score"))]
     else:
         maps_won = [sum(1 for m in rec.maps if m.winner == t) for t in ("a", "b")]
         if rec.score_a is not None and [rec.score_a, rec.score_b] != maps_won:
