@@ -137,6 +137,75 @@ class VetoModel:
         return go(0, tuple(sorted(pool)), ())
 
 
+    def outlook(self, fmt: str, first: int, second: int, team_a: int, team_b: int, pool: list[str], day: float,
+                map_prob, best_of: int) -> dict:
+        """Like series_prob, but also returns the expected score distribution and, for every map,
+        the chance it is picked by A, picked by B, or left as the decider.
+
+        Returns {"p_win": float, "scores": {(a_maps, b_maps): p}, "maps": {map: {"a": p, "b": p, "decider": p}}}.
+        """
+        from valo.ratings.series import series_score_distribution
+
+        steps = FORMATS[fmt]
+        who = {"F": first, "S": second}
+        need = 2 * (best_of // 2 + 1) - 1
+        win = best_of // 2 + 1
+        score_keys = [(win, k) for k in range(win)] + [(k, win) for k in reversed(range(win))]
+        pool_sorted = tuple(sorted(pool))
+        slot_index = {}
+        for mp in pool_sorted:
+            for role in ("a", "b", "decider"):
+                slot_index[(mp, role)] = len(score_keys) + len(slot_index)
+        size = len(score_keys) + len(slot_index)
+        role_of = {team_a: "a", team_b: "b", None: "decider"}
+
+        @lru_cache(maxsize=None)
+        def probs(team, action, remaining):
+            return tuple(self.choice_probs(team, action, list(remaining), day).items())
+
+        @lru_cache(maxsize=None)
+        def leaf(order: tuple) -> tuple:
+            vec = [0.0] * size
+            dist = series_score_distribution([map_prob(m, pk) for m, pk in order[:need]], best_of)
+            for i, key in enumerate(score_keys):
+                vec[i] = dist.get(key, 0.0)
+            for m, pk in order[:need]:
+                vec[slot_index[(m, role_of[pk])]] += 1.0
+            return tuple(vec)
+
+        @lru_cache(maxsize=None)
+        def go(i: int, remaining: tuple, order: tuple) -> tuple:
+            if len(order) >= need or i == len(steps) or not remaining:
+                return leaf(order) if len(order) >= need else tuple([0.0] * size)
+            action, side = steps[i]
+            if action == "decider" or len(remaining) == 1:
+                return go(len(steps), (), order + ((remaining[0], None),))
+            team = who[side]
+            acc = [0.0] * size
+            for m, p in probs(team, action, remaining):
+                rest = tuple(x for x in remaining if x != m)
+                sub = go(i + 1, rest, order + ((m, team),) if action == "pick" else order)
+                for j in range(size):
+                    acc[j] += p * sub[j]
+            return tuple(acc)
+
+        vec = go(0, pool_sorted, ())
+        scores = {key: vec[i] for i, key in enumerate(score_keys)}
+        maps = {mp: {role: vec[slot_index[(mp, role)]] for role in ("a", "b", "decider")} for mp in pool_sorted}
+        return {"p_win": sum(q for (x, _), q in scores.items() if x == win), "scores": scores, "maps": maps}
+
+
+def average_outlooks(outlooks: list[dict]) -> dict:
+    """Average several outlooks (e.g. both possible first-ban orders)."""
+    n = len(outlooks)
+    return {
+        "p_win": sum(o["p_win"] for o in outlooks) / n,
+        "scores": {k: sum(o["scores"][k] for o in outlooks) / n for k in outlooks[0]["scores"]},
+        "maps": {mp: {r: sum(o["maps"][mp][r] for o in outlooks) / n for r in roles}
+                 for mp, roles in outlooks[0]["maps"].items()},
+    }
+
+
 def _series_win(map_probs: list[float], best_of: int) -> float:
     """P(first to best_of//2+1 map wins), maps played in order. Small iterative DP."""
     need = best_of // 2 + 1
