@@ -139,7 +139,8 @@ class FeatureBuilder:
         f["defence_diff"] = rr(st.defence, a) - rr(st.defence, b)
 
         def lineup_strength(t: int) -> tuple[float, float, float]:
-            players = self._lineup(m, t)
+            # Upcoming matches have no maps yet: use the team's last known lineup.
+            players = self._lineup(m, t) or sorted(st.last_lineup.get(t, set()))
             if not players:
                 return 1.0, 0.0, 0.0
             ratings = [st.player[p].rate(day, hl, 1.0, c.player_prior_strength) for p in players]
@@ -229,6 +230,7 @@ class FeatureBuilder:
                              "map_name": mp["map_name"], "picked_by": mp["picked_by"],
                              "y": int(mp["winner"] == m.team_a), **f})
                 self.update(st, m, day, mp)
+        self.state = st    # final state, for predicting matches after the last one
         return rows
 
 
