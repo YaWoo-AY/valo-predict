@@ -10,6 +10,8 @@
   report [--category C]           row counts, coverage, and parse warnings grouped by category
   elo-backtest [--tune]           run (and optionally re-tune) the Elo baseline; prints the scores
   map-backtest [--ablate]         map model + veto model + series odds, scored against Elo
+  predict TEAM_A TEAM_B [--bo 5]  pre-veto odds for any matchup, from the current state
+  export [--mock-upcoming N]      write the website JSON (predictions, results, teams, metrics, meta)
   freeze NAME [--note]            save the current settings as a frozen version (never overwritten)
   holdout-report [--frozen v1]    score frozen vs current settings on 2027+ matches (the only holdout view)
   ratings [--region R] [--top N]  current Elo ratings
@@ -42,24 +44,44 @@ def cmd_init_db(_args) -> None:
 
 
 def _scrape_event(fetcher: Fetcher, conn, event_id: int, tier: int | None, region: str | None,
-                  limit: int = 0) -> tuple[int, int, bool]:
-    """Load every completed match of one event. Returns (loaded, flagged, blocked)."""
+                  limit: int = 0, upcoming: bool = True) -> tuple[int, int, bool]:
+    """Load every completed match of one event, and (by default) its upcoming matches.
+
+    Returns (loaded, flagged, blocked). Upcoming pages change, so they are always re-downloaded;
+    and a completed match whose cached page was saved before it finished is re-downloaded too.
+    """
     listing = parse_event_match_list(fetcher.get(event_matches_url(event_id), refresh=True))
     done = [m for m in listing if m["completed"]][: limit or None]
-    print(f"event {event_id}: {len(listing)} matches listed, {len(done)} completed to load")
+    todo = [m for m in listing if not m["completed"]] if upcoming else []
+    print(f"event {event_id}: {len(listing)} matches listed, {len(done)} completed"
+          + (f", {len(todo)} upcoming" if todo else "") + " to load")
     loaded = flagged = 0
     for i, item in enumerate(done, start=1):
         try:
             html = fetcher.get(match_url(item["match_id"]))
+            rec = parse_match(html, item["match_id"])
+            if rec.status in ("upcoming", "forfeit") and rec.score_a is None:
+                # cached before the match finished: fetch the finished page
+                rec = parse_match(fetcher.get(match_url(item["match_id"]), refresh=True), item["match_id"])
         except BlockedError as exc:
             print(f"stopped: {exc}", file=sys.stderr)
             return loaded, flagged, True
-        rec = parse_match(html, item["match_id"])
         load_match(conn, rec, event_tier=tier, event_region=region)
         loaded += 1
         flagged += bool(rec.warnings)
         print(f"  [{i}/{len(done)}] {rec.match_id} {rec.team_a_name} {rec.score_a}-{rec.score_b} "
               f"{rec.team_b_name}" + (f"  ({len(rec.warnings)} warnings)" if rec.warnings else ""))
+    for item in todo:
+        try:
+            rec = parse_match(fetcher.get(match_url(item["match_id"]), refresh=True), item["match_id"])
+        except BlockedError as exc:
+            print(f"stopped: {exc}", file=sys.stderr)
+            return loaded, flagged, True
+        if rec.team_a_id is None or rec.team_b_id is None or rec.maps:
+            continue   # teams not decided yet (TBD), or already under way
+        rec.status = "upcoming"
+        load_match(conn, rec, event_tier=tier, event_region=region)
+        print(f"  upcoming {rec.match_id} {rec.date[:10] if rec.date else '?'} {rec.team_a_name} vs {rec.team_b_name}")
     return loaded, flagged, False
 
 
@@ -234,7 +256,7 @@ def cmd_map_backtest(args) -> None:
     params = _load_elo_params()
     if args.ablate:
         print("ablation on the validation period (Jan-Jun 2025); positive change = the group helps")
-        _, C, fcfg = _load_map_settings()
+        _, C, fcfg, _ = _load_map_settings()
         df = mb.ablate(conn, params, C=C, feature_cfg=fcfg)
         for r in df.itertuples():
             print(f"  {r.variant:22} log loss {r.log_loss:.4f}  change {r.change:+.4f} +/- {r.se:.4f}")
@@ -242,12 +264,13 @@ def cmd_map_backtest(args) -> None:
     if conn.execute("SELECT COUNT(*) FROM bt_map_predictions WHERE model = 'elo'").fetchone()[0] == 0:
         print("no Elo baseline yet: running it first")
         elo_save(conn, elo_run(load_dataset(conn), params))
-    groups, C, fcfg = _load_map_settings()
+    groups, C, fcfg, exclude = _load_map_settings()
     groups = args.groups.split(",") if args.groups else groups
     C = args.C if args.C is not None else C
-    print(f"map model features: {', '.join(groups)}  (monthly refits; takes about a minute)")
-    res = mb.run(conn, params, groups=groups, C=C, feature_cfg=fcfg)
-    run_id = mb.save(conn, res, {"groups": groups, "C": C})
+    print(f"map model features: {', '.join(groups)}" + (f" minus {', '.join(exclude)}" if exclude else "")
+          + "  (monthly refits; takes about a minute)")
+    res = mb.run(conn, params, groups=groups, C=C, feature_cfg=fcfg, exclude=exclude)
+    run_id = mb.save(conn, res, {"groups": groups, "C": C, "exclude": exclude})
     print(f"\nmap model vs Elo (run {run_id}); coin flip log loss = 0.6931")
     print(f"{'split':6} {'prediction':12} {'n':>5} {'log loss':>9} {'brier':>7} {'acc':>6} {'ECE':>6}")
     for split in mb.SCORED_SPLITS:
@@ -273,14 +296,14 @@ def _load_map_settings():
     from valo.evaluate import map_backtest as mb
     raw = json.loads(MAP_MODEL_PATH.read_text(encoding="utf-8")) if MAP_MODEL_PATH.exists() else {}
     return (raw.get("groups", mb.DEFAULT_GROUPS), float(raw.get("C", 0.03)),
-            FeatureConfig(**raw.get("features", {})))
+            FeatureConfig(**raw.get("features", {})), raw.get("exclude", []))
 
 
 def cmd_freeze(args) -> None:
     from valo.evaluate.holdout import freeze, model_config
-    groups, C, fcfg = _load_map_settings()
+    groups, C, fcfg, exclude = _load_map_settings()
     path = FROZEN_DIR / f"{args.name}.json"
-    rec = freeze(path, args.name, model_config(_load_elo_params(), groups, C, fcfg), args.note or "")
+    rec = freeze(path, args.name, model_config(_load_elo_params(), groups, C, fcfg, exclude), args.note or "")
     print(f"froze {args.name} at {rec['frozen_at']} -> {path}")
 
 
@@ -293,8 +316,8 @@ def cmd_holdout_report(args) -> None:
         print(f"no frozen version at {frozen_path}: run `python -m valo freeze {args.frozen}` first")
         return
     frozen_cfg = load_frozen(frozen_path)
-    groups, C, fcfg = _load_map_settings()
-    cand_cfg = model_config(_load_elo_params(), groups, C, fcfg)
+    groups, C, fcfg, exclude = _load_map_settings()
+    cand_cfg = model_config(_load_elo_params(), groups, C, fcfg, exclude)
     n = conn.execute("SELECT COUNT(*) FROM matches WHERE date >= '2027-01-01' AND status = 'completed'").fetchone()[0]
     print(f"holdout: {n} completed matches from 2027-01-01 (frozen {args.frozen}, {frozen_cfg['frozen_at'][:10]})")
     if n == 0:
@@ -312,6 +335,68 @@ def cmd_holdout_report(args) -> None:
     print("\nnegative diff = the candidate is better. A fix counts as proven when diff is below zero by")
     print("about 2 standard errors" + (f"; with only {series_n} series that is unlikely yet: wait for more matches."
                                        if series_n < MIN_HOLDOUT_SERIES else "."))
+
+
+def _current_version_name(groups, C, fcfg, exclude) -> str:
+    """The frozen version whose settings equal the current ones, else 'unfrozen candidate'."""
+    from valo.evaluate.holdout import load_frozen, model_config
+    current = model_config(_load_elo_params(), groups, C, fcfg, exclude)
+    for path in sorted(FROZEN_DIR.glob("*.json")):
+        f = load_frozen(path)
+        if {k: f.get(k) for k in ("elo", "map_model", "features")} == current:
+            return f"{f['version']} (candidate)"
+    return "unfrozen candidate"
+
+
+def _predictor(conn):
+    from valo.predict import Predictor
+    groups, C, fcfg, exclude = _load_map_settings()
+    return Predictor(conn, _load_elo_params(), groups, C, fcfg, exclude)
+
+
+def cmd_predict(args) -> None:
+    conn = connect()
+    init_db(conn)
+    pred = _predictor(conn)
+    r = pred.predict(args.team_a, args.team_b, args.bo)
+    a, b = r["team_a"].name, r["team_b"].name
+    print(f"{a} vs {b}, Bo{args.bo} (data up to {pred.data_cutoff[:10]})")
+    print(f"  {a} wins: {r['p_win']:.1%}    {b} wins: {1 - r['p_win']:.1%}")
+    print("  scores: " + ", ".join(f"{x}-{y} {q:.0%}" for (x, y), q in r["scores"].items()))
+    print("  maps most likely played: " + ", ".join(
+        f"{mp} {m['p_selected']:.0%}" for mp, m in sorted(r["maps"].items(), key=lambda kv: -kv[1]["p_selected"])[:4]))
+    for x in r["reasons"]:
+        print(f"  reason: {x['team']}, {x['factor']}")
+
+
+def cmd_export(args) -> None:
+    from pathlib import Path
+    from valo.export import write_json as wj
+    conn = connect()
+    init_db(conn)
+    out = Path(args.out)
+    if args.schema:
+        for p in wj.write_schemas(out / "schema"):
+            print(f"wrote {p}")
+    if conn.execute("SELECT COUNT(*) FROM bt_series_predictions WHERE model = 'map_lr'").fetchone()[0] == 0:
+        print("no map-model backtest yet: run `python -m valo map-backtest` first")
+        return
+    pred = _predictor(conn)
+    groups, C, fcfg, exclude = _load_map_settings()
+    predictions = wj.predictions_file(conn, pred, mock_upcoming=args.mock_upcoming)
+    results = wj.results_file(conn)
+    teams = wj.teams_file(conn, pred)
+    metrics = wj.metrics_file(conn)
+    frozen = sorted(p.stem for p in FROZEN_DIR.glob("*.json"))
+    counts = {"predictions": len(predictions.predictions), "results": len(results.results),
+              "teams": len(teams.teams), **{f"matches_{k}": v for k, v in wj.split_counts(conn).items()}}
+    meta = wj.meta_file(conn, pred, _current_version_name(groups, C, fcfg, exclude), frozen, counts)
+    paths = wj.write_all(out, {"predictions.json": predictions, "results.json": results, "teams.json": teams,
+                               "metrics.json": metrics, "meta.json": meta})
+    for p in paths:
+        print(f"wrote {p}  ({p.stat().st_size / 1024:.0f} KB)")
+    real = sum(not p.mock for p in predictions.predictions)
+    print(f"{real} upcoming predictions, {len(predictions.predictions) - real} mock; model {meta.model_version}")
 
 
 def cmd_ratings(args) -> None:
@@ -365,6 +450,16 @@ def main(argv: list[str] | None = None) -> None:
     mbp.add_argument("--C", type=float, default=None, help="logistic regression regularisation")
     mbp.add_argument("--ablate", action="store_true", help="drop-one-group ablation on the validation period")
     mbp.set_defaults(fn=cmd_map_backtest)
+    pr = sub.add_parser("predict")
+    pr.add_argument("team_a")
+    pr.add_argument("team_b")
+    pr.add_argument("--bo", type=int, default=3, choices=[3, 5])
+    pr.set_defaults(fn=cmd_predict)
+    ex = sub.add_parser("export")
+    ex.add_argument("--out", default=str(config.ROOT / "web" / "public" / "data"))
+    ex.add_argument("--mock-upcoming", type=int, default=0, help="add N hypothetical matchups (flagged mock)")
+    ex.add_argument("--schema", action="store_true", help="also write JSON Schema files to OUT/schema/")
+    ex.set_defaults(fn=cmd_export)
     fz = sub.add_parser("freeze")
     fz.add_argument("name", help="version name, e.g. v1")
     fz.add_argument("--note", default="")
