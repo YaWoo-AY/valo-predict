@@ -40,6 +40,17 @@ extra signal) and round stats (pistol, attack, defence: already captured by stre
 Veto formats: `bo3`, `bo5`, `bo5_adv` (upper-bracket team bans twice). A match's active map pool
 is the set of maps in its own 7-step veto, which handles pools that rotate mid-event.
 
+## Predicting and exporting for the website
+
+```bash
+python -m valo predict "Paper Rex" T1           # any matchup, pre-veto odds + reasons (add --bo 5)
+python -m valo export --mock-upcoming 4         # writes web/public/data/*.json (see web/README.md)
+```
+
+`scrape-event` and `scrape-events` now also load **upcoming** matches (teams known). Their pages
+are always re-downloaded, and a match cached before it finished is re-downloaded once it completes.
+`export` predicts every upcoming match from the state after the last completed one.
+
 ## Evaluation protocol (from Phase 4)
 
 | Period | Dates | Use |
@@ -54,8 +65,9 @@ python -m valo freeze v3 --note "what changed"   # lock settings before new data
 python -m valo holdout-report --frozen v1        # frozen version vs current settings, on 2027+ matches
 ```
 
-Frozen so far: `v1` (Phase 3 as delivered) and `v2` (v1 + new-team cold start + experience cap 80,
-the current candidate). A fix counts as proven only when it beats the frozen version on the holdout
+Frozen so far: `v1` (Phase 3 as delivered), `v2` (v1 + new-team cold start + experience cap 80)
+and `v3` (v2 without `region_diff`, the current candidate: its weight was near zero and the wrong sign,
+neutral on dev, but it swung late-2026 cross-region predictions by about 14 points). A fix counts as proven only when it beats the frozen version on the holdout
 by about two standard errors. Current settings live in `config/elo_params.json` and `config/map_model.json`.
 
 Periods: 2023 burn-in (not scored) · 2024 train · Jan–Jun 2025 valid · **Jul 2025 onward test**.
