@@ -1,0 +1,586 @@
+{
+ "schema_version": "1.0",
+ "generated_at": "2026-11-29T10:06:38Z",
+ "predictions": [
+  {
+   "match_id": null,
+   "date": "2026-11-30T10:06:38Z",
+   "event": "Mock matchup (site development)",
+   "stage": "Hypothetical",
+   "best_of": 5,
+   "veto_format": "bo5",
+   "team_a": {
+    "team_id": 2359,
+    "name": "LEVIATÁN",
+    "tag": "LEV",
+    "region": "americas"
+   },
+   "team_b": {
+    "team_id": 120,
+    "name": "100 Thieves",
+    "tag": "100T",
+    "region": "americas"
+   },
+   "p_a_win": 0.503933562529042,
+   "scores": [
+    {
+     "score": "3-0",
+     "p": 0.12624078749360879
+    },
+    {
+     "score": "3-1",
+     "p": 0.18907376380568802
+    },
+    {
+     "score": "3-2",
+     "p": 0.18861901122974506
+    },
+    {
+     "score": "2-3",
+     "p": 0.18704110415418546
+    },
+    {
+     "score": "1-3",
+     "p": 0.18592357304798782
+    },
+    {
+     "score": "0-3",
+     "p": 0.12310176026878464
+    }
+   ],
+   "map_pool": [
+    "Abyss",
+    "Ascent",
+    "Haven",
+    "Lotus",
+    "Split",
+    "Summit",
+    "Sunset"
+   ],
+   "maps": [
+    {
+     "map": "Summit",
+     "p_selected": 0.8370230213435635,
+     "picked_by_a": 0.14579989788841857,
+     "picked_by_b": 0.415891490379939,
+     "decider": 0.275331633075206,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Ascent",
+     "p_selected": 0.8156083110081528,
+     "picked_by_a": 0.34549942200473793,
+     "picked_by_b": 0.40935025982082734,
+     "decider": 0.06075862918258748,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Sunset",
+     "p_selected": 0.799305300577446,
+     "picked_by_a": 0.30350733060673035,
+     "picked_by_b": 0.3661647591766057,
+     "decider": 0.1296332107941099,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Abyss",
+     "p_selected": 0.738563281673053,
+     "picked_by_a": 0.252789630397784,
+     "picked_by_b": 0.14078074177328465,
+     "decider": 0.34499290950198425,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Split",
+     "p_selected": 0.7055881377696609,
+     "picked_by_a": 0.4383482280673122,
+     "picked_by_b": 0.21549404811163175,
+     "decider": 0.05174586159071698,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Haven",
+     "p_selected": 0.6674087517575233,
+     "picked_by_a": 0.3325014247777887,
+     "picked_by_b": 0.2749303616067784,
+     "decider": 0.059976965372956166,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    },
+    {
+     "map": "Lotus",
+     "p_selected": 0.43650319587060005,
+     "picked_by_a": 0.18155406625722792,
+     "picked_by_b": 0.17738833913093294,
+     "decider": 0.07756079048243918,
+     "p_a_if_a_picks": 0.5279907536021595,
+     "p_a_if_b_picks": 0.4761983372085647,
+     "p_a_if_decider": 0.5021001791392559
+    }
+   ],
+   "reasons": [
+    {
+     "team_id": 120,
+     "factor": "sharper match rhythm",
+     "feature": "rest_diff",
+     "log_odds": 0.029
+    },
+    {
+     "team_id": 2359,
+     "factor": "higher-rated players",
+     "feature": "player_rating_diff",
+     "log_odds": 0.02
+    },
+    {
+     "team_id": 2359,
+     "factor": "stronger team rating",
+     "feature": "elo_diff",
+     "log_odds": 0.018
+    }
+   ],
+   "post_veto": null,
+   "locked_at": "2026-11-29T10:06:38Z",
+   "mock": true
+  },
+  {
+   "match_id": null,
+   "date": "2026-12-01T10:06:38Z",
+   "event": "Mock matchup (site development)",
+   "stage": "Hypothetical",
+   "best_of": 3,
+   "veto_format": "bo3",
+   "team_a": {
+    "team_id": 6961,
+    "name": "LOUD",
+    "tag": "LOUD",
+    "region": "americas"
+   },
+   "team_b": {
+    "team_id": 11058,
+    "name": "G2 Esports",
+    "tag": "G2",
+    "region": "americas"
+   },
+   "p_a_win": 0.5036532036603838,
+   "scores": [
+    {
+     "score": "2-0",
+     "p": 0.2517664340133898
+    },
+    {
+     "score": "2-1",
+     "p": 0.251886769646994
+    },
+    {
+     "score": "1-2",
+     "p": 0.2494426203856458
+    },
+    {
+     "score": "0-2",
+     "p": 0.24690417595397046
+    }
+   ],
+   "map_pool": [
+    "Abyss",
+    "Ascent",
+    "Haven",
+    "Lotus",
+    "Split",
+    "Summit",
+    "Sunset"
+   ],
+   "maps": [
+    {
+     "map": "Abyss",
+     "p_selected": 0.6825726623915767,
+     "picked_by_a": 0.069880947068514,
+     "picked_by_b": 0.24698161689379866,
+     "decider": 0.36571009842926394,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Lotus",
+     "p_selected": 0.552461898702227,
+     "picked_by_a": 0.12908675186017082,
+     "picked_by_b": 0.2937331147103852,
+     "decider": 0.12964203213167086,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Sunset",
+     "p_selected": 0.5520398041078638,
+     "picked_by_a": 0.2974128872978622,
+     "picked_by_b": 0.10993224655787859,
+     "decider": 0.14469467025212301,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Summit",
+     "p_selected": 0.4265201509395933,
+     "picked_by_a": 0.24922833418228557,
+     "picked_by_b": 0.025486789363076204,
+     "decider": 0.15180502739423152,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Haven",
+     "p_selected": 0.3427771427906827,
+     "picked_by_a": 0.11441274634630261,
+     "picked_by_b": 0.1530221410740325,
+     "decider": 0.0753422553703476,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Ascent",
+     "p_selected": 0.28793707027647186,
+     "picked_by_a": 0.09016710663349806,
+     "picked_by_b": 0.10861872401704523,
+     "decider": 0.08915123962592861,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    },
+    {
+     "map": "Split",
+     "p_selected": 0.15569127079158476,
+     "picked_by_a": 0.04981122661136672,
+     "picked_by_b": 0.062225367383783564,
+     "decider": 0.04365467679643448,
+     "p_a_if_a_picks": 0.5283271790118785,
+     "p_a_if_b_picks": 0.4765350790475408,
+     "p_a_if_decider": 0.5024376680381626
+    }
+   ],
+   "reasons": [
+    {
+     "team_id": 6961,
+     "factor": "stronger team rating",
+     "feature": "elo_diff",
+     "log_odds": 0.008
+    },
+    {
+     "team_id": 6961,
+     "factor": "sharper match rhythm",
+     "feature": "rest_diff",
+     "log_odds": 0.004
+    },
+    {
+     "team_id": 11058,
+     "factor": "higher-rated players",
+     "feature": "player_rating_diff",
+     "log_odds": 0.003
+    }
+   ],
+   "post_veto": null,
+   "locked_at": "2026-11-29T10:06:38Z",
+   "mock": true
+  },
+  {
+   "match_id": null,
+   "date": "2026-12-02T10:06:38Z",
+   "event": "Mock matchup (site development)",
+   "stage": "Hypothetical",
+   "best_of": 3,
+   "veto_format": "bo3",
+   "team_a": {
+    "team_id": 1034,
+    "name": "NRG",
+    "tag": "NRG",
+    "region": "americas"
+   },
+   "team_b": {
+    "team_id": 624,
+    "name": "Paper Rex",
+    "tag": "PRX",
+    "region": "pacific"
+   },
+   "p_a_win": 0.4802279019751941,
+   "scores": [
+    {
+     "score": "2-0",
+     "p": 0.2363426316285045
+    },
+    {
+     "score": "2-1",
+     "p": 0.2438852703466896
+    },
+    {
+     "score": "1-2",
+     "p": 0.257107724083281
+    },
+    {
+     "score": "0-2",
+     "p": 0.26266437394152486
+    }
+   ],
+   "map_pool": [
+    "Abyss",
+    "Ascent",
+    "Haven",
+    "Lotus",
+    "Split",
+    "Summit",
+    "Sunset"
+   ],
+   "maps": [
+    {
+     "map": "Summit",
+     "p_selected": 0.7579353063559356,
+     "picked_by_a": 0.19220995505025684,
+     "picked_by_b": 0.12014432010064158,
+     "decider": 0.4455810312050372,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Lotus",
+     "p_selected": 0.632052212688863,
+     "picked_by_a": 0.25069017137841854,
+     "picked_by_b": 0.24976180019286343,
+     "decider": 0.13160024111758112,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Sunset",
+     "p_selected": 0.37749043603219495,
+     "picked_by_a": 0.06797257878609952,
+     "picked_by_b": 0.152364836550809,
+     "decider": 0.15715302069528642,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Split",
+     "p_selected": 0.3622333489249024,
+     "picked_by_a": 0.07621635236320064,
+     "picked_by_b": 0.22950820158017868,
+     "decider": 0.056508794981523086,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Abyss",
+     "p_selected": 0.33560085484858465,
+     "picked_by_a": 0.20659759861561489,
+     "picked_by_b": 0.02996233245376729,
+     "decider": 0.09904092377920246,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Haven",
+     "p_selected": 0.2858306768961119,
+     "picked_by_a": 0.1454746564368635,
+     "picked_by_b": 0.10507842402484166,
+     "decider": 0.035277596434406755,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    },
+    {
+     "map": "Ascent",
+     "p_selected": 0.24885716425340712,
+     "picked_by_a": 0.06083868736954599,
+     "picked_by_b": 0.11318008509689821,
+     "decider": 0.07483839178696292,
+     "p_a_if_a_picks": 0.5127178023910955,
+     "p_a_if_b_picks": 0.46096045529588403,
+     "p_a_if_decider": 0.48680375386123337
+    }
+   ],
+   "reasons": [
+    {
+     "team_id": 624,
+     "factor": "higher-rated players",
+     "feature": "player_rating_diff",
+     "log_odds": 0.065
+    },
+    {
+     "team_id": 1034,
+     "factor": "stronger team rating",
+     "feature": "elo_diff",
+     "log_odds": 0.009
+    },
+    {
+     "team_id": 1034,
+     "factor": "sharper match rhythm",
+     "feature": "rest_diff",
+     "log_odds": 0.004
+    }
+   ],
+   "post_veto": null,
+   "locked_at": "2026-11-29T10:06:38Z",
+   "mock": true
+  },
+  {
+   "match_id": null,
+   "date": "2026-12-03T10:06:38Z",
+   "event": "Mock matchup (site development)",
+   "stage": "Hypothetical",
+   "best_of": 3,
+   "veto_format": "bo3",
+   "team_a": {
+    "team_id": 2059,
+    "name": "Team Vitality",
+    "tag": "VIT",
+    "region": "emea"
+   },
+   "team_b": {
+    "team_id": 14,
+    "name": "T1",
+    "tag": "T1",
+    "region": "pacific"
+   },
+   "p_a_win": 0.5635487748071577,
+   "scores": [
+    {
+     "score": "2-0",
+     "p": 0.293528624627162
+    },
+    {
+     "score": "2-1",
+     "p": 0.2700201501799956
+    },
+    {
+     "score": "1-2",
+     "p": 0.22770760999755943
+    },
+    {
+     "score": "0-2",
+     "p": 0.2087436151952829
+    }
+   ],
+   "map_pool": [
+    "Abyss",
+    "Ascent",
+    "Haven",
+    "Lotus",
+    "Split",
+    "Summit",
+    "Sunset"
+   ],
+   "maps": [
+    {
+     "map": "Lotus",
+     "p_selected": 0.6493171103236902,
+     "picked_by_a": 0.24893944824567135,
+     "picked_by_b": 0.3118368386549277,
+     "decider": 0.08854082342309119,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Abyss",
+     "p_selected": 0.5027452573207587,
+     "picked_by_a": 0.17928649659861573,
+     "picked_by_b": 0.03942565943075694,
+     "decider": 0.28403310129138604,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Haven",
+     "p_selected": 0.4284116955503916,
+     "picked_by_a": 0.1680435421136143,
+     "picked_by_b": 0.1832577160498752,
+     "decider": 0.07711043738690213,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Ascent",
+     "p_selected": 0.41882019782375457,
+     "picked_by_a": 0.11933748967492006,
+     "picked_by_b": 0.1654671221654394,
+     "decider": 0.13401558598339514,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Sunset",
+     "p_selected": 0.38407330511449206,
+     "picked_by_a": 0.08132244880090903,
+     "picked_by_b": 0.1396171295946263,
+     "decider": 0.16313372671895673,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Split",
+     "p_selected": 0.33447599688125973,
+     "picked_by_a": 0.1629657531496825,
+     "picked_by_b": 0.0938517572874128,
+     "decider": 0.07765848644416445,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    },
+    {
+     "map": "Summit",
+     "p_selected": 0.28215643698565274,
+     "picked_by_a": 0.040104821416586944,
+     "picked_by_b": 0.06654377681696164,
+     "decider": 0.17550783875210418,
+     "p_a_if_a_picks": 0.5681025133676003,
+     "p_a_if_b_picks": 0.5166824960642789,
+     "p_a_if_decider": 0.542505706500419
+    }
+   ],
+   "reasons": [
+    {
+     "team_id": 2059,
+     "factor": "higher-rated players",
+     "feature": "player_rating_diff",
+     "log_odds": 0.147
+    },
+    {
+     "team_id": 2059,
+     "factor": "sharper match rhythm",
+     "feature": "rest_diff",
+     "log_odds": 0.013
+    },
+    {
+     "team_id": 2059,
+     "factor": "stronger team rating",
+     "feature": "elo_diff",
+     "log_odds": 0.01
+    }
+   ],
+   "post_veto": null,
+   "locked_at": "2026-11-29T10:06:38Z",
+   "mock": true
+  }
+ ]
+}
