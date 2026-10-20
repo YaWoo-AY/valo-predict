@@ -1,0 +1,68 @@
+{
+ "additionalProperties": false,
+ "properties": {
+  "schema_version": {
+   "default": "1.0",
+   "title": "Schema Version",
+   "type": "string"
+  },
+  "generated_at": {
+   "title": "Generated At",
+   "type": "string"
+  },
+  "model_version": {
+   "title": "Model Version",
+   "type": "string"
+  },
+  "frozen_versions": {
+   "items": {
+    "type": "string"
+   },
+   "title": "Frozen Versions",
+   "type": "array"
+  },
+  "data_cutoff": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "title": "Data Cutoff"
+  },
+  "counts": {
+   "additionalProperties": {
+    "type": "integer"
+   },
+   "title": "Counts",
+   "type": "object"
+  },
+  "periods": {
+   "additionalProperties": {
+    "type": "string"
+   },
+   "title": "Periods",
+   "type": "object"
+  },
+  "notes": {
+   "items": {
+    "type": "string"
+   },
+   "title": "Notes",
+   "type": "array"
+  }
+ },
+ "required": [
+  "generated_at",
+  "model_version",
+  "frozen_versions",
+  "data_cutoff",
+  "counts",
+  "periods",
+  "notes"
+ ],
+ "title": "Meta",
+ "type": "object"
+}
