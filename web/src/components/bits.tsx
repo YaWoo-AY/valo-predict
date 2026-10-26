@@ -1,0 +1,45 @@
+import type { Prediction, Reason } from "@/lib/types";
+import { REGION_LABEL, teamLabel } from "@/lib/format";
+
+export function MockBadge() {
+  return (
+    <span className="label rounded-sm border border-warn/50 px-1.5 py-0.5 text-warn" title="Hypothetical matchup used while building the site">
+      mock
+    </span>
+  );
+}
+
+export function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <section className={`cut border border-line bg-panel p-5 ${className}`}>{children}</section>;
+}
+
+export function TeamName({ team, side }: { team: Prediction["team_a"]; side: "a" | "b" }) {
+  return (
+    <div className={side === "b" ? "text-right" : ""}>
+      <div className={`text-lg font-semibold ${side === "a" ? "text-a" : "text-b"}`}>{team.name}</div>
+      <div className="label">{team.region ? REGION_LABEL[team.region] : "International"}</div>
+    </div>
+  );
+}
+
+export function Reasons({ reasons, pred }: { reasons: Reason[]; pred: Prediction }) {
+  if (!reasons.length) return <p className="text-sm text-mute">No strong single factor: this one is close.</p>;
+  const max = Math.max(...reasons.map((r) => r.log_odds));
+  return (
+    <ul className="space-y-3">
+      {reasons.map((r) => {
+        const isA = r.team_id === pred.team_a.team_id;
+        const team = isA ? pred.team_a : pred.team_b;
+        return (
+          <li key={r.feature} className="flex items-center gap-3">
+            <span className={`h-2 shrink-0 ${isA ? "bg-a" : "bg-b"}`} style={{ width: `${8 + 64 * (r.log_odds / max)}px` }} />
+            <span className="text-sm">
+              <span className={isA ? "text-a" : "text-b"}>{teamLabel(team)}</span>
+              <span className="text-mute">: {r.factor}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

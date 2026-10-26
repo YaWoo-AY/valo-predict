@@ -1,0 +1,205 @@
+{
+ "$defs": {
+  "CalibrationBucket": {
+   "additionalProperties": false,
+   "properties": {
+    "lo": {
+     "title": "Lo",
+     "type": "number"
+    },
+    "hi": {
+     "title": "Hi",
+     "type": "number"
+    },
+    "n": {
+     "title": "N",
+     "type": "integer"
+    },
+    "mean_pred": {
+     "title": "Mean Pred",
+     "type": "number"
+    },
+    "observed": {
+     "title": "Observed",
+     "type": "number"
+    }
+   },
+   "required": [
+    "lo",
+    "hi",
+    "n",
+    "mean_pred",
+    "observed"
+   ],
+   "title": "CalibrationBucket",
+   "type": "object"
+  },
+  "MonthPoint": {
+   "additionalProperties": false,
+   "properties": {
+    "month": {
+     "title": "Month",
+     "type": "string"
+    },
+    "n_series": {
+     "title": "N Series",
+     "type": "integer"
+    },
+    "log_loss_model": {
+     "title": "Log Loss Model",
+     "type": "number"
+    },
+    "log_loss_elo": {
+     "title": "Log Loss Elo",
+     "type": "number"
+    },
+    "rolling_log_loss_model": {
+     "description": "Over the last 3 months",
+     "title": "Rolling Log Loss Model",
+     "type": "number"
+    },
+    "rolling_log_loss_elo": {
+     "title": "Rolling Log Loss Elo",
+     "type": "number"
+    }
+   },
+   "required": [
+    "month",
+    "n_series",
+    "log_loss_model",
+    "log_loss_elo",
+    "rolling_log_loss_model",
+    "rolling_log_loss_elo"
+   ],
+   "title": "MonthPoint",
+   "type": "object"
+  },
+  "PeriodMetrics": {
+   "additionalProperties": false,
+   "properties": {
+    "period": {
+     "enum": [
+      "valid",
+      "test"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "spent": {
+     "title": "Spent",
+     "type": "boolean"
+    },
+    "model_series": {
+     "$ref": "#/$defs/Summary"
+    },
+    "elo_series": {
+     "$ref": "#/$defs/Summary"
+    },
+    "model_map": {
+     "$ref": "#/$defs/Summary"
+    },
+    "elo_map": {
+     "$ref": "#/$defs/Summary"
+    }
+   },
+   "required": [
+    "period",
+    "spent",
+    "model_series",
+    "elo_series",
+    "model_map",
+    "elo_map"
+   ],
+   "title": "PeriodMetrics",
+   "type": "object"
+  },
+  "Summary": {
+   "additionalProperties": false,
+   "properties": {
+    "n": {
+     "title": "N",
+     "type": "integer"
+    },
+    "log_loss": {
+     "title": "Log Loss",
+     "type": "number"
+    },
+    "brier": {
+     "title": "Brier",
+     "type": "number"
+    },
+    "accuracy": {
+     "title": "Accuracy",
+     "type": "number"
+    },
+    "ece": {
+     "title": "Ece",
+     "type": "number"
+    }
+   },
+   "required": [
+    "n",
+    "log_loss",
+    "brier",
+    "accuracy",
+    "ece"
+   ],
+   "title": "Summary",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "properties": {
+  "schema_version": {
+   "default": "1.0",
+   "title": "Schema Version",
+   "type": "string"
+  },
+  "generated_at": {
+   "title": "Generated At",
+   "type": "string"
+  },
+  "coin_flip_log_loss": {
+   "title": "Coin Flip Log Loss",
+   "type": "number"
+  },
+  "periods": {
+   "items": {
+    "$ref": "#/$defs/PeriodMetrics"
+   },
+   "title": "Periods",
+   "type": "array"
+  },
+  "monthly": {
+   "items": {
+    "$ref": "#/$defs/MonthPoint"
+   },
+   "title": "Monthly",
+   "type": "array"
+  },
+  "calibration_series": {
+   "description": "Favourite's side, valid + test",
+   "items": {
+    "$ref": "#/$defs/CalibrationBucket"
+   },
+   "title": "Calibration Series",
+   "type": "array"
+  },
+  "record_vs_elo": {
+   "additionalProperties": true,
+   "description": "Series where model and Elo disagree on the favourite",
+   "title": "Record Vs Elo",
+   "type": "object"
+  }
+ },
+ "required": [
+  "generated_at",
+  "coin_flip_log_loss",
+  "periods",
+  "monthly",
+  "calibration_series",
+  "record_vs_elo"
+ ],
+ "title": "MetricsFile",
+ "type": "object"
+}

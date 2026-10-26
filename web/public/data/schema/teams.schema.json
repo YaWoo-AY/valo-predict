@@ -1,0 +1,245 @@
+{
+ "$defs": {
+  "FormEntry": {
+   "additionalProperties": false,
+   "properties": {
+    "match_id": {
+     "title": "Match Id",
+     "type": "integer"
+    },
+    "date": {
+     "title": "Date",
+     "type": "string"
+    },
+    "opponent_id": {
+     "title": "Opponent Id",
+     "type": "integer"
+    },
+    "won": {
+     "title": "Won",
+     "type": "boolean"
+    },
+    "score": {
+     "title": "Score",
+     "type": "string"
+    }
+   },
+   "required": [
+    "match_id",
+    "date",
+    "opponent_id",
+    "won",
+    "score"
+   ],
+   "title": "FormEntry",
+   "type": "object"
+  },
+  "MapStrength": {
+   "additionalProperties": false,
+   "properties": {
+    "map": {
+     "title": "Map",
+     "type": "string"
+    },
+    "maps_played": {
+     "description": "Recency-weighted count",
+     "title": "Maps Played",
+     "type": "number"
+    },
+    "win_rate": {
+     "description": "Shrunk toward the team's overall rate",
+     "maximum": 1,
+     "minimum": 0,
+     "title": "Win Rate",
+     "type": "number"
+    }
+   },
+   "required": [
+    "map",
+    "maps_played",
+    "win_rate"
+   ],
+   "title": "MapStrength",
+   "type": "object"
+  },
+  "Player": {
+   "additionalProperties": false,
+   "properties": {
+    "player_id": {
+     "title": "Player Id",
+     "type": "integer"
+    },
+    "handle": {
+     "title": "Handle",
+     "type": "string"
+    }
+   },
+   "required": [
+    "player_id",
+    "handle"
+   ],
+   "title": "Player",
+   "type": "object"
+  },
+  "RatingPoint": {
+   "additionalProperties": false,
+   "properties": {
+    "date": {
+     "title": "Date",
+     "type": "string"
+    },
+    "rating": {
+     "title": "Rating",
+     "type": "number"
+    }
+   },
+   "required": [
+    "date",
+    "rating"
+   ],
+   "title": "RatingPoint",
+   "type": "object"
+  },
+  "Team": {
+   "additionalProperties": false,
+   "properties": {
+    "team_id": {
+     "title": "Team Id",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tag"
+    },
+    "region": {
+     "anyOf": [
+      {
+       "enum": [
+        "americas",
+        "emea",
+        "pacific",
+        "china"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Region"
+    },
+    "rating": {
+     "title": "Rating",
+     "type": "number"
+    },
+    "rating_rank": {
+     "title": "Rating Rank",
+     "type": "integer"
+    },
+    "maps_played": {
+     "title": "Maps Played",
+     "type": "integer"
+    },
+    "reliable": {
+     "description": "False while the rating is still mostly the starting guess (<40 maps)",
+     "title": "Reliable",
+     "type": "boolean"
+    },
+    "last_played": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last Played"
+    },
+    "rating_history": {
+     "items": {
+      "$ref": "#/$defs/RatingPoint"
+     },
+     "title": "Rating History",
+     "type": "array"
+    },
+    "map_pool": {
+     "items": {
+      "$ref": "#/$defs/MapStrength"
+     },
+     "title": "Map Pool",
+     "type": "array"
+    },
+    "roster": {
+     "description": "Last known lineup",
+     "items": {
+      "$ref": "#/$defs/Player"
+     },
+     "title": "Roster",
+     "type": "array"
+    },
+    "recent_form": {
+     "description": "Last 10 series, newest first",
+     "items": {
+      "$ref": "#/$defs/FormEntry"
+     },
+     "title": "Recent Form",
+     "type": "array"
+    }
+   },
+   "required": [
+    "team_id",
+    "name",
+    "tag",
+    "region",
+    "rating",
+    "rating_rank",
+    "maps_played",
+    "reliable",
+    "last_played",
+    "rating_history",
+    "map_pool",
+    "roster",
+    "recent_form"
+   ],
+   "title": "Team",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "properties": {
+  "schema_version": {
+   "default": "1.0",
+   "title": "Schema Version",
+   "type": "string"
+  },
+  "generated_at": {
+   "title": "Generated At",
+   "type": "string"
+  },
+  "teams": {
+   "items": {
+    "$ref": "#/$defs/Team"
+   },
+   "title": "Teams",
+   "type": "array"
+  }
+ },
+ "required": [
+  "generated_at",
+  "teams"
+ ],
+ "title": "TeamsFile",
+ "type": "object"
+}

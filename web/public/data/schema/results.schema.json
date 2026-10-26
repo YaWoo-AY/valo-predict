@@ -1,0 +1,228 @@
+{
+ "$defs": {
+  "Result": {
+   "additionalProperties": false,
+   "properties": {
+    "match_id": {
+     "title": "Match Id",
+     "type": "integer"
+    },
+    "date": {
+     "title": "Date",
+     "type": "string"
+    },
+    "event": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Event"
+    },
+    "stage": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Stage"
+    },
+    "best_of": {
+     "title": "Best Of",
+     "type": "integer"
+    },
+    "team_a": {
+     "$ref": "#/$defs/TeamBrief"
+    },
+    "team_b": {
+     "$ref": "#/$defs/TeamBrief"
+    },
+    "p_a_win": {
+     "maximum": 1,
+     "minimum": 0,
+     "title": "P A Win",
+     "type": "number"
+    },
+    "p_a_win_elo": {
+     "anyOf": [
+      {
+       "maximum": 1,
+       "minimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "P A Win Elo"
+    },
+    "predicted_scores": {
+     "description": "Post-veto score distribution",
+     "items": {
+      "$ref": "#/$defs/ScoreProb"
+     },
+     "title": "Predicted Scores",
+     "type": "array"
+    },
+    "score": {
+     "description": "Actual series score from team A's side",
+     "pattern": "^\\d-\\d$",
+     "title": "Score",
+     "type": "string"
+    },
+    "winner_id": {
+     "title": "Winner Id",
+     "type": "integer"
+    },
+    "favourite_won": {
+     "title": "Favourite Won",
+     "type": "boolean"
+    },
+    "log_loss": {
+     "title": "Log Loss",
+     "type": "number"
+    },
+    "period": {
+     "enum": [
+      "valid",
+      "test",
+      "live"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "source": {
+     "description": "backtest = walk-forward replay; live = locked in advance",
+     "enum": [
+      "backtest",
+      "live"
+     ],
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "match_id",
+    "date",
+    "event",
+    "stage",
+    "best_of",
+    "team_a",
+    "team_b",
+    "p_a_win",
+    "predicted_scores",
+    "score",
+    "winner_id",
+    "favourite_won",
+    "log_loss",
+    "period",
+    "source"
+   ],
+   "title": "Result",
+   "type": "object"
+  },
+  "ScoreProb": {
+   "additionalProperties": false,
+   "properties": {
+    "score": {
+     "pattern": "^\\d-\\d$",
+     "title": "Score",
+     "type": "string"
+    },
+    "p": {
+     "maximum": 1,
+     "minimum": 0,
+     "title": "P",
+     "type": "number"
+    }
+   },
+   "required": [
+    "score",
+    "p"
+   ],
+   "title": "ScoreProb",
+   "type": "object"
+  },
+  "TeamBrief": {
+   "additionalProperties": false,
+   "properties": {
+    "team_id": {
+     "title": "Team Id",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Tag"
+    },
+    "region": {
+     "anyOf": [
+      {
+       "enum": [
+        "americas",
+        "emea",
+        "pacific",
+        "china"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Region"
+    }
+   },
+   "required": [
+    "team_id",
+    "name"
+   ],
+   "title": "TeamBrief",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "properties": {
+  "schema_version": {
+   "default": "1.0",
+   "title": "Schema Version",
+   "type": "string"
+  },
+  "generated_at": {
+   "title": "Generated At",
+   "type": "string"
+  },
+  "results": {
+   "items": {
+    "$ref": "#/$defs/Result"
+   },
+   "title": "Results",
+   "type": "array"
+  }
+ },
+ "required": [
+  "generated_at",
+  "results"
+ ],
+ "title": "ResultsFile",
+ "type": "object"
+}

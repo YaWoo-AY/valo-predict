@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* Design tokens: a dark, tactical look. Team A is always mint, team B always coral. */
+@theme {
+  --color-bg: #0a0c0f;
+  --color-panel: #11151a;
+  --color-panel-2: #161b21;
+  --color-line: #222a33;
+  --color-ink: #e9eef3;
+  --color-mute: #8b97a4;
+  --color-faint: #56616d;
+  --color-a: #35e0b0;
+  --color-b: #ff5d6c;
+  --color-warn: #f5b84a;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom classes live in the components layer so Tailwind utilities (text-a, etc.) can override them. */
+@layer components {
+  /* Thin angled corner cut used on panels: the one decorative motif. */
+  .cut {
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  }
+
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-mute);
+  }
+
+  /* Faint grid behind the page header. */
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--color-line) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 55%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}
+
+input[type="range"] {
+  accent-color: var(--color-a);
+}

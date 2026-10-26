@@ -1,0 +1,103 @@
+import { Panel } from "@/components/bits";
+import { RollingChart } from "@/components/RollingChart";
+import { getMeta, getMetrics, getResults } from "@/lib/data";
+import { pct, shortDate, teamLabel } from "@/lib/format";
+
+export const metadata = { title: "Track record · valo-predict" };
+
+export default function TrackRecordPage() {
+  const metrics = getMetrics();
+  const results = getResults().results;
+  const meta = getMeta();
+  const live = results.filter((r) => r.source === "live");
+  const rec = metrics.record_vs_elo;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="label">Track record</p>
+        <h1 className="mt-2 text-3xl font-semibold">Scored against what happened.</h1>
+        <p className="mt-2 max-w-2xl text-mute">
+          Log loss rewards confident correct calls and punishes confident wrong ones; lower is better and a coin
+          flip scores {metrics.coin_flip_log_loss.toFixed(3)}. Elo is the simple baseline the model has to beat.
+        </p>
+      </div>
+
+      <Panel className="border-warn/40">
+        <p className="text-sm">
+          <span className="text-warn">{live.length ? `${live.length} live predictions` : "No live predictions yet."}</span>{" "}
+          <span className="text-mute">
+            Everything below is a walk-forward replay: each prediction used only earlier matches, but none were
+            published in advance. Live predictions, locked before each match, start with the 2027 season.
+          </span>
+        </p>
+      </Panel>
+
+      <div className="grid gap-5 md:grid-cols-3">
+        {metrics.periods.map((p) => (
+          <Panel key={p.period}>
+            <p className="label">{p.period === "valid" ? "Jan–Jun 2025" : "Jul 2025 – 2026"}{p.spent ? " · spent*" : ""}</p>
+            <p className="num mt-3 text-3xl font-semibold text-a">{p.model_series.log_loss.toFixed(3)}</p>
+            <p className="text-sm text-mute">series log loss · Elo <span className="num">{p.elo_series.log_loss.toFixed(3)}</span></p>
+            <p className="mt-2 text-sm">
+              Winner right <span className="num">{pct(p.model_series.accuracy)}</span>
+              <span className="text-mute"> of {p.model_series.n} series</span>
+            </p>
+          </Panel>
+        ))}
+        <Panel>
+          <p className="label">When model and Elo disagree</p>
+          <p className="num mt-3 text-3xl font-semibold">
+            <span className="text-a">{rec.model_right}</span><span className="text-faint"> – </span>
+            <span className="text-mute">{rec.elo_right}</span>
+          </p>
+          <p className="text-sm text-mute">model vs Elo, {rec.series_where_favourites_differ} series</p>
+        </Panel>
+      </div>
+
+      <Panel>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="label">3-month rolling log loss</h2>
+          <span className="text-xs text-mute">
+            <i className="mr-1.5 inline-block h-0.5 w-4 bg-a align-middle" />model
+            <i className="ml-4 mr-1.5 inline-block h-0.5 w-4 bg-mute align-middle" />Elo
+          </span>
+        </div>
+        <div className="mt-3"><RollingChart monthly={metrics.monthly} coinFlip={metrics.coin_flip_log_loss} /></div>
+      </Panel>
+
+      <Panel>
+        <h2 className="label mb-3">Latest results</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="text-left">
+              <tr>{["Date", "Match", "Model", "Result", ""].map((h) => <th key={h} className="label pb-2 font-normal">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {results.slice(0, 40).map((r) => {
+                const favA = r.p_a_win >= 0.5;
+                const fav = favA ? r.team_a : r.team_b;
+                const winner = r.winner_id === r.team_a.team_id ? r.team_a : r.team_b;
+                return (
+                  <tr key={r.match_id} className="border-t border-line">
+                    <td className="num py-2 pr-3 text-mute">{shortDate(r.date)}</td>
+                    <td className="py-2 pr-3">{teamLabel(r.team_a)} vs {teamLabel(r.team_b)}
+                      <span className="ml-2 text-xs text-faint">{r.event}</span></td>
+                    <td className="py-2 pr-3">{teamLabel(fav)} <span className="num text-mute">{pct(favA ? r.p_a_win : 1 - r.p_a_win)}</span></td>
+                    <td className="py-2 pr-3">{teamLabel(winner)}{" "}
+                      <span className="num text-mute">{(() => {   // winner's side first, e.g. "2-1"
+                        const [x, y] = r.score.split("-").map(Number);
+                        return `${Math.max(x, y)}-${Math.min(x, y)}`;
+                      })()}</span></td>
+                    <td className={`py-2 text-xs ${r.favourite_won ? "text-a" : "text-b"}`}>{r.favourite_won ? "✓" : "✗"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <p className="text-xs text-faint">* {meta.notes[1] ?? "The later period was examined while improving the model."}</p>
+    </div>
+  );
+}
