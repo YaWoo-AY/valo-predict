@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Panel } from "@/components/bits";
 import { getTeams } from "@/lib/data";
 import { REGION_LABEL, shortDate } from "@/lib/format";
@@ -29,7 +30,7 @@ export default function TeamsPage() {
                 <tr key={t.team_id} className="border-t border-line">
                   <td className="num py-2 pr-3 text-faint">{t.rating_rank}</td>
                   <td className="py-2 pr-3 font-medium">
-                    {t.name}
+                    <Link href={`/teams/${t.team_id}/`} className="hover:text-a">{t.name}</Link>
                     {!t.reliable && <span className="ml-2 text-xs text-warn" title="Fewer than 40 maps">new</span>}
                   </td>
                   <td className="py-2 pr-3 text-mute">{t.region ? REGION_LABEL[t.region] : "–"}</td>

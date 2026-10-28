@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Prediction, Reason } from "@/lib/types";
 import { REGION_LABEL, teamLabel } from "@/lib/format";
 
@@ -13,10 +14,16 @@ export function Panel({ children, className = "" }: { children: React.ReactNode;
   return <section className={`cut border border-line bg-panel p-5 ${className}`}>{children}</section>;
 }
 
-export function TeamName({ team, side }: { team: Prediction["team_a"]; side: "a" | "b" }) {
+/** Team name; links to the team page when one exists (a brand-new team may not have one yet). */
+export function TeamName({ team, side, linkable = false }: { team: Prediction["team_a"]; side: "a" | "b"; linkable?: boolean }) {
+  const cls = `text-lg font-semibold ${side === "a" ? "text-a" : "text-b"}`;
   return (
     <div className={side === "b" ? "text-right" : ""}>
-      <div className={`text-lg font-semibold ${side === "a" ? "text-a" : "text-b"}`}>{team.name}</div>
+      {linkable ? (
+        <Link href={`/teams/${team.team_id}/`} className={`${cls} hover:underline`}>{team.name}</Link>
+      ) : (
+        <div className={cls}>{team.name}</div>
+      )}
       <div className="label">{team.region ? REGION_LABEL[team.region] : "International"}</div>
     </div>
   );

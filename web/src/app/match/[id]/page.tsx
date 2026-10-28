@@ -4,7 +4,7 @@ import { MapOutlook } from "@/components/MapOutlook";
 import { MockBadge, Panel, Reasons, TeamName } from "@/components/bits";
 import { ScoreBars } from "@/components/ScoreBars";
 import { WinBar } from "@/components/WinBar";
-import { predictionsWithKeys } from "@/lib/data";
+import { getTeams, predictionsWithKeys } from "@/lib/data";
 import { dateTime, shortDate, teamLabel } from "@/lib/format";
 
 export function generateStaticParams() {
@@ -19,6 +19,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   if (!item) notFound();
   const p = item.prediction;
   const la = teamLabel(p.team_a), lb = teamLabel(p.team_b);
+  const known = new Set(getTeams().teams.map((t) => t.team_id));
 
   return (
     <div className="space-y-6">
@@ -30,8 +31,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           {p.mock ? <MockBadge /> : <span className="label">{dateTime(p.date)}</span>}
         </div>
         <div className="mt-5 flex items-start justify-between gap-6">
-          <TeamName team={p.team_a} side="a" />
-          <TeamName team={p.team_b} side="b" />
+          <TeamName team={p.team_a} side="a" linkable={known.has(p.team_a.team_id)} />
+          <TeamName team={p.team_b} side="b" linkable={known.has(p.team_b.team_id)} />
         </div>
         <div className="mt-4">
           <WinBar pA={p.p_a_win} labelA={p.team_a.name} labelB={p.team_b.name} size="lg" />
