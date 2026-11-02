@@ -104,7 +104,7 @@ def ratings_df(conn: sqlite3.Connection, region: str | None = None, active_since
     df = pd.read_sql_query(
         """SELECT t.name AS team, COALESCE(t.region, '?') AS region,
                   ROUND(r.rating + r.region_strength) AS rating, r.maps_played,
-                  (SELECT MAX(date) FROM matches m WHERE m.team_a = t.team_id OR m.team_b = t.team_id) AS last_played
+                  (SELECT MAX(date) FROM tier1_matches m WHERE m.team_a = t.team_id OR m.team_b = t.team_id) AS last_played
            FROM team_ratings r JOIN teams t USING (team_id)
            WHERE r.model = ?
            ORDER BY rating DESC""", conn, params=(model,))
@@ -116,7 +116,7 @@ def ratings_df(conn: sqlite3.Connection, region: str | None = None, active_since
 
 def team_names(conn: sqlite3.Connection) -> list[str]:
     return [r[0] for r in conn.execute(
-        "SELECT DISTINCT t.name FROM teams t JOIN matches m ON t.team_id IN (m.team_a, m.team_b) ORDER BY t.name")]
+        "SELECT DISTINCT t.name FROM teams t JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) ORDER BY t.name")]
 
 
 def available_models(conn: sqlite3.Connection) -> list[str]:

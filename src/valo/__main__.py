@@ -5,6 +5,8 @@
                                   download (or reuse cached) match pages for an event and load them
   scrape-events [--file] [--limit N] [--dry-run]
                                   load every event in config/events.csv (include=1 rows)
+  scrape-tier2 [--dry-run]        load newcomers' Challengers matches (tier 2, seeding only)
+  tune-tier2                      score tier 2 seeding settings on the dev periods (changes nothing)
   reparse                         re-parse every cached match page into the database (no network)
   save-fixture MATCH_ID           copy a cached/downloaded match page into tests/fixtures/real/
   report [--category C]           row counts, coverage, and parse warnings grouped by category
@@ -20,6 +22,7 @@
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import logging
 import re
@@ -114,11 +117,142 @@ def cmd_scrape_events(args) -> None:
     print(f"\ndone: {total} matches loaded, {total_flagged} flagged (see: python -m valo report)")
 
 
+def cmd_scrape_tier2(args) -> None:
+    """Load Challengers / other non-partnered matches of newcomer teams, for seeding only.
+
+    A newcomer is a team whose first partnered-league or international match is after the
+    opening season (2023). For each, its tier 2 matches from the `--window` days before that
+    first match are loaded as tier 2. They never enter Elo, training or the website.
+    """
+    from valo.scrape.vlr import parse_team_match_list, team_matches_url
+    conn = connect()
+    init_db(conn)
+    tier1_events = {r[0] for r in conn.execute("SELECT event_id FROM events WHERE tier IS NULL OR tier = 1")}
+    rows = conn.execute(
+        """SELECT t.team_id, t.name, t.region, MIN(m.date) AS first FROM teams t
+           JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) AND m.status = 'completed'
+           GROUP BY t.team_id HAVING first >= ? ORDER BY first""", (args.since,)).fetchall()
+    rows = [dict(zip(("team_id", "name", "region", "first"), r)) for r in rows][: args.limit_teams or None]
+    print(f"{len(rows)} newcomer teams (first tier 1 match on or after {args.since}); window {args.window} days")
+    if args.dry_run:
+        for r in rows:
+            print(f"  {r['first'][:10]}  {r['name']} ({r['region'] or '?'})")
+        return
+    fetcher = Fetcher()
+    known = {r[0] for r in conn.execute("SELECT match_id FROM matches")}
+    loaded = skipped = 0
+    for n, team in enumerate(rows, start=1):
+        first = team["first"][:10]
+        start = time.strftime("%Y-%m-%d", time.gmtime(
+            calendar.timegm(time.strptime(first, "%Y-%m-%d")) - args.window * 86400))
+        print(f"\n[{n}/{len(rows)}] {team['name']}: tier 2 matches {start} .. {first}")
+        candidates: list[dict] = []
+        for page in range(1, args.max_pages + 1):
+            try:
+                html = fetcher.get(team_matches_url(team["team_id"], page), refresh=True)
+            except BlockedError as exc:
+                print(f"stopped: {exc}", file=sys.stderr)
+                return
+            items = parse_team_match_list(html)
+            if not items:
+                break
+            candidates += items
+            dated = [i["date"] for i in items if i["date"]]
+            if dated and max(dated) < start:
+                break   # newest-first listing: everything after this page is older still
+        todo = [c for c in candidates if c["match_id"] not in known
+                and (c["date"] is None or start <= c["date"] < first)]
+        print(f"  {len(candidates)} matches listed, {len(todo)} to check")
+        for c in todo:
+            try:
+                rec = parse_match(fetcher.get(match_url(c["match_id"])), c["match_id"])
+            except BlockedError as exc:
+                print(f"stopped: {exc}", file=sys.stderr)
+                return
+            date = (rec.date or "")[:10]
+            if (rec.event_id in tier1_events or rec.status != "completed" or not rec.maps
+                    or not (start <= date < first)):
+                skipped += 1
+                continue
+            load_match(conn, rec, event_tier=2, event_region=team["region"])
+            known.add(rec.match_id)
+            loaded += 1
+            print(f"  + {date} {rec.team_a_name} {rec.score_a}-{rec.score_b} {rec.team_b_name}  ({rec.event_name})")
+    print(f"\ndone: {loaded} tier 2 matches loaded, {skipped} skipped (tier 1, outside the window, or unplayed)")
+
+
+def cmd_tune_tier2(args) -> None:
+    """Score tier 2 seeding settings on the dev periods only (2024 + H1 2025). Prints; changes nothing."""
+    from dataclasses import replace
+    import numpy as np
+    from valo.evaluate import map_backtest as mb
+    from valo.evaluate.backtest import load_dataset, objective, run
+    conn = connect()
+    init_db(conn)
+    data = load_dataset(conn)
+    if not data.tier2:
+        print("no tier 2 data yet: run `python -m valo scrape-tier2` first")
+        return
+    base = _load_elo_params()
+    # Coverage: how many dev-period newcomers have any tier 2 record to seed from.
+    from valo.ratings.tier2 import _day
+    newcomers = conn.execute(
+        """SELECT t.team_id, MIN(m.date) FROM teams t JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b)
+           AND m.status = 'completed' GROUP BY t.team_id HAVING MIN(m.date) >= '2024-01-01'
+           AND MIN(m.date) < '2025-07-01'""").fetchall()
+    covered = sum(1 for t, d in newcomers if data.tier2.team_record(t, _day(d), base.t2_window_days)[1] > 0)
+    print(f"dev-period newcomers with tier 2 data: {covered} of {len(newcomers)}")
+    if covered < len(newcomers) / 2:
+        print("  (too few to judge yet: run the full `scrape-tier2` first)")
+
+    # A positive seed lifts most newcomers (they won their way up), so the base gap must be able
+    # to grow with it: tune the two together. Objective: map log loss over 2024 + H1 2025.
+    print("\nElo: seed scale x new-team gap (map log loss, 2024 + H1 2025; lower is better)")
+    gaps = (0.0, 50.0, 100.0, 150.0, 200.0, 300.0)
+    scales = (0.0, 0.25, 0.5, 0.75, 1.0)
+    print("  gap \\ scale " + "".join(f"{sc:>9}" for sc in scales))
+    scores = {}
+    for gap in gaps:
+        row = []
+        for sc in scales:
+            scores[(sc, gap)] = objective(run(data, replace(base, t2_scale=sc, new_team_gap=gap)))
+            row.append(scores[(sc, gap)])
+        print(f"  {gap:>11.0f} " + "".join(f"{x:>9.5f}" for x in row))
+    best_scale, best_gap = min(scores, key=scores.get)
+    no_seed_gap = min(gaps, key=lambda g: scores[(0.0, g)])
+    print(f"  -> best: scale {best_scale}, gap {best_gap:.0f} ({scores[(best_scale, best_gap)]:.5f}); "
+          f"best without a seed: gap {no_seed_gap:.0f} ({scores[(0.0, no_seed_gap)]:.5f})")
+
+    groups, C, fcfg, exclude = _load_map_settings()
+    elo = replace(base, t2_scale=best_scale, new_team_gap=best_gap)
+    print(f"\nMap model on valid (Jan-Jun 2025): player seed discount, with scale {best_scale}, gap {best_gap:.0f}")
+    ref = None
+    for disc in (0.0, 0.25, 0.5, 0.75):
+        res = mb.run(conn, elo, groups=groups, C=C, verbose=False, exclude=exclude,
+                     feature_cfg=replace(fcfg, t2_player_discount=disc))
+        v = res.series_preds[res.series_preds["split"] == "valid"]
+        p = v["p_pre"].clip(1e-9, 1 - 1e-9).to_numpy()
+        y = v["a_won"].to_numpy()
+        ll = -(y * np.log(p) + (1 - y) * np.log(1 - p))
+        m = res.map_preds[res.map_preds["split"] == "valid"]
+        q = m["p_map"].clip(1e-9, 1 - 1e-9).to_numpy()
+        z = m["y"].to_numpy()
+        mll = -(z * np.log(q) + (1 - z) * np.log(1 - q))
+        if ref is None:
+            ref = ll
+        d = ll - ref
+        print(f"  discount {disc:<5} series {ll.mean():.4f} ({d.mean():+.4f} +/- {d.std(ddof=1) / len(d) ** 0.5:.4f})"
+              f"   map {mll.mean():.4f}")
+    print("\nNothing was changed. Pick settings from these dev-period numbers only; then freeze them as v4.")
+
+
 def cmd_reparse(args) -> None:
     """Re-parse every cached match page. Only events in the events file (include=1) are kept."""
     conn = connect()
     init_db(conn)
     events = {e.event_id: e for e in read_events(args.file)}
+    # Tier 2 events come from `scrape-tier2`, not the events file: keep their matches.
+    tier2_events = {r[0] for r in conn.execute("SELECT event_id FROM events WHERE tier = 2")}
     pattern = re.compile(r"^(\d+)__")
     host_dir = config.RAW_HTML_DIR / "www.vlr.gg"
     loaded = skipped = showmatches = 0
@@ -133,6 +267,10 @@ def cmd_reparse(args) -> None:
             print(f"  {n}/{len(paths)}  ({elapsed / 60:.1f} min elapsed, ~{left / 60:.1f} min left)", flush=True)
         rec = parse_match(path.read_text(encoding="utf-8"), int(m.group(1)))
         spec = events.get(rec.event_id)
+        if spec is None and rec.event_id in tier2_events:
+            load_match(conn, rec, event_tier=2)
+            loaded += 1
+            continue
         if spec is None:
             conn.execute("DELETE FROM matches WHERE match_id = ?", (rec.match_id,))
             skipped += 1
@@ -165,11 +303,15 @@ def cmd_report(args) -> None:
     print("\nmatches by year and region:")
     rows = conn.execute(
         """SELECT substr(m.date, 1, 4) AS year, COALESCE(e.region, 'international') AS region, COUNT(*) AS n
-           FROM matches m LEFT JOIN events e ON e.event_id = m.event_id
+           FROM tier1_matches m LEFT JOIN events e ON e.event_id = m.event_id
            GROUP BY year, region ORDER BY year, region"""
     ).fetchall()
     for r in rows:
         print(f"  {r['year']}  {r['region']:14} {r['n']:>5}")
+    t2 = conn.execute("""SELECT COUNT(DISTINCT m.match_id), COUNT(DISTINCT e.event_id) FROM matches m
+                         JOIN events e USING (event_id) WHERE e.tier = 2""").fetchone()
+    if t2[0]:
+        print(f"  tier 2 (seeding only): {t2[0]} matches in {t2[1]} events")
 
     total_maps = conn.execute("SELECT COUNT(*) FROM maps").fetchone()[0] or 1
     complete = conn.execute("SELECT COUNT(*) FROM maps WHERE stats_complete = 1").fetchone()[0]
@@ -318,7 +460,7 @@ def cmd_holdout_report(args) -> None:
     frozen_cfg = load_frozen(frozen_path)
     groups, C, fcfg, exclude = _load_map_settings()
     cand_cfg = model_config(_load_elo_params(), groups, C, fcfg, exclude)
-    n = conn.execute("SELECT COUNT(*) FROM matches WHERE date >= '2027-01-01' AND status = 'completed'").fetchone()[0]
+    n = conn.execute("SELECT COUNT(*) FROM tier1_matches WHERE date >= '2027-01-01' AND status = 'completed'").fetchone()[0]
     print(f"holdout: {n} completed matches from 2027-01-01 (frozen {args.frozen}, {frozen_cfg['frozen_at'][:10]})")
     if n == 0:
         print("nothing to score yet: scrape the 2027 events, then re-run")
@@ -340,10 +482,12 @@ def cmd_holdout_report(args) -> None:
 def _current_version_name(groups, C, fcfg, exclude) -> str:
     """The frozen version whose settings equal the current ones, else 'unfrozen candidate'."""
     from valo.evaluate.holdout import load_frozen, model_config
+    from valo.evaluate.holdout import _parts
     current = model_config(_load_elo_params(), groups, C, fcfg, exclude)
     for path in sorted(FROZEN_DIR.glob("*.json")):
         f = load_frozen(path)
-        if {k: f.get(k) for k in ("elo", "map_model", "features")} == current:
+        # Re-build through the dataclasses so settings added later take their (off) defaults.
+        if model_config(*_parts(f)) == current:
             return f"{f['version']} (candidate)"
     return "unfrozen candidate"
 
@@ -404,7 +548,7 @@ def cmd_ratings(args) -> None:
     init_db(conn)
     rows = conn.execute(
         """SELECT t.name, COALESCE(t.region, '?') AS region, r.rating + r.region_strength AS strength, r.maps_played,
-                  (SELECT MAX(date) FROM matches m WHERE m.team_a = t.team_id OR m.team_b = t.team_id) AS last_played
+                  (SELECT MAX(date) FROM tier1_matches m WHERE m.team_a = t.team_id OR m.team_b = t.team_id) AS last_played
            FROM team_ratings r JOIN teams t USING (team_id)
            WHERE r.model = 'elo' AND (? IS NULL OR t.region = ?)
            ORDER BY last_played >= ? DESC, strength DESC LIMIT ?""",
@@ -433,6 +577,15 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--limit", type=int, default=0, help="only the first N completed matches per event")
     e.add_argument("--dry-run", action="store_true", help="list the events without downloading")
     e.set_defaults(fn=cmd_scrape_events)
+    t2 = sub.add_parser("scrape-tier2")
+    t2.add_argument("--since", default="2024-01-01", help="newcomers: first tier 1 match on or after this date")
+    t2.add_argument("--window", type=int, default=365, help="days of tier 2 history before the first tier 1 match")
+    t2.add_argument("--max-pages", type=int, default=6, help="history pages per team (newest first)")
+    t2.add_argument("--limit-teams", type=int, default=0, help="only the first N newcomers (for testing)")
+    t2.add_argument("--dry-run", action="store_true", help="list the newcomer teams without downloading")
+    t2.set_defaults(fn=cmd_scrape_tier2)
+    tt = sub.add_parser("tune-tier2")
+    tt.set_defaults(fn=cmd_tune_tier2)
     rp = sub.add_parser("reparse")
     rp.add_argument("--file", default=str(config.ROOT / "config" / "events.csv"))
     rp.set_defaults(fn=cmd_reparse)

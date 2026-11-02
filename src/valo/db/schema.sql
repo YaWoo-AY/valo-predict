@@ -197,3 +197,10 @@ CREATE TABLE IF NOT EXISTS team_map_ratings (
     games       INTEGER NOT NULL,
     PRIMARY KEY (model, team_id, map_name)
 );
+
+-- ---- Phase 4: tier 2 ----------------------------------------------------------------
+-- Tier 2 (Challengers etc.) matches are stored with events.tier = 2 and used ONLY to seed
+-- newcomers. Everything that should see the partnered leagues alone reads this view.
+CREATE VIEW IF NOT EXISTS tier1_matches AS
+    SELECT m.* FROM matches m LEFT JOIN events e ON e.event_id = m.event_id
+    WHERE e.tier IS NULL OR e.tier = 1;
