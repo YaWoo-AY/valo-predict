@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 
 from valo.evaluate.metrics import calibration, summarise
 from valo.ratings.elo import EloModel, EloParams
+from valo.ratings.tier2 import Tier2History
 from valo.ratings.series import series_score_distribution
 
 SPLITS = [("burnin", "2024-01-01"), ("train", "2025-01-01"), ("valid", "2025-07-01"), ("test", "2027-01-01"),
@@ -59,22 +60,23 @@ class MatchRow:
 
 @dataclass
 class Dataset:
-    matches: list[MatchRow]
+    matches: list[MatchRow]                     # tier 1 only
     team_region: dict[int, str | None]
+    tier2: Tier2History = field(default_factory=Tier2History)   # seeds newcomers; never trained on
 
 
 def load_dataset(conn: sqlite3.Connection) -> Dataset:
     conn.row_factory = sqlite3.Row
     # A team's region = the league region it plays in most (known in advance, not a leak).
     region_votes: dict[int, Counter] = defaultdict(Counter)
-    for r in conn.execute("""SELECT m.team_a, m.team_b, e.region FROM matches m JOIN events e USING (event_id)
+    for r in conn.execute("""SELECT m.team_a, m.team_b, e.region FROM tier1_matches m JOIN events e USING (event_id)
                              WHERE e.region IS NOT NULL"""):
         region_votes[r["team_a"]][r["region"]] += 1
         region_votes[r["team_b"]][r["region"]] += 1
     team_region = {t: c.most_common(1)[0][0] for t, c in region_votes.items()}
 
     matches: dict[int, MatchRow] = {}
-    for r in conn.execute("""SELECT match_id, date, team_a, team_b, best_of, winner FROM matches
+    for r in conn.execute("""SELECT match_id, date, team_a, team_b, best_of, winner FROM tier1_matches
                              WHERE status = 'completed' AND winner IS NOT NULL AND date IS NOT NULL
                              ORDER BY date, match_id"""):
         matches[r["match_id"]] = MatchRow(r["match_id"], r["date"], r["team_a"], r["team_b"],
@@ -88,7 +90,7 @@ def load_dataset(conn: sqlite3.Connection) -> Dataset:
             matches[r["match_id"]].veto_maps.append((r["map"], r["team_id"] if r["action"] == "pick" else None))
     for t in {m.team_a for m in matches.values()} | {m.team_b for m in matches.values()}:
         team_region.setdefault(t, None)
-    return Dataset([m for m in matches.values() if m.maps], team_region)
+    return Dataset([m for m in matches.values() if m.maps], team_region, Tier2History.from_db(conn))
 
 
 @dataclass
@@ -119,13 +121,21 @@ def _veto_order(m: MatchRow) -> list[tuple[str | None, int | None]]:
     return slots[:need]
 
 
+def seed_for(data: Dataset, params: EloParams, team: int, date: str) -> float:
+    """Elo seed for a team first seen at `date`, from tier 2 results before then (0 if off)."""
+    if not params.t2_scale:
+        return 0.0
+    from valo.ratings.tier2 import _day
+    return data.tier2.team_seed(team, _day(date), params.t2_scale, params.t2_window_days)
+
+
 def run(data: Dataset, params: EloParams) -> BacktestResult:
     model = EloModel(params)
     map_preds, series_preds = [], []
     for m in data.matches:
         model.start_season(int(m.date[:4]))
-        model.ensure_team(m.team_a, data.team_region.get(m.team_a))
-        model.ensure_team(m.team_b, data.team_region.get(m.team_b))
+        for t in (m.team_a, m.team_b):
+            model.ensure_team(t, data.team_region.get(t), seed_for(data, params, t, m.date))
         split = split_of(m.date)
         a, b = m.team_a, m.team_b
 
@@ -162,6 +172,7 @@ GRID = {
     "margin_weight": [0.0, 0.25, 0.5, 0.75, 1.0],
     "team_cold_maps": [0, 10, 20, 40],
     "team_cold_boost": [1.0, 1.5, 2.0, 3.0],
+    "t2_scale": [0.0, 0.25, 0.5, 0.75, 1.0],
 }
 
 
