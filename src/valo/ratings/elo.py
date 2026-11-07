@@ -35,6 +35,8 @@ class EloParams:
     margin_weight: float = 0.0     # 0 = update on win/loss only; 1 = on round share (13-3 counts more than 14-12)
     team_cold_maps: int = 0        # a team's first N maps use a boosted step, so new teams find their level fast
     team_cold_boost: float = 1.0   # multiplier on k during a team's cold start (1 = off)
+    t2_scale: float = 0.0          # newcomer seed: share of the Elo gap implied by its tier 2 record (0 = off)
+    t2_window_days: float = 365.0  # tier 2 results counted for a seed: this many days before the first match
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -70,14 +72,16 @@ class EloModel:
             self.offset[key] *= keep
         self.season = year
 
-    def ensure_team(self, team: int, region: str | None) -> None:
+    def ensure_team(self, team: int, region: str | None, seed: float = 0.0) -> None:
+        """Add a team the first time it plays. `seed` (Elo points, from its tier 2 record) shifts
+        the starting rating of a newcomer; it is ignored in the opening season."""
         if team in self.rating:
             return
         self.team_region[team] = region
         start = BASE
         if self.season is not None and self.season != self.opening_season:
             peers = [r for t, r in self.rating.items() if self.team_region.get(t) == region]
-            start = (sum(peers) / len(peers) if peers else BASE) - self.params.new_team_gap
+            start = (sum(peers) / len(peers) if peers else BASE) - self.params.new_team_gap + seed
         self.rating[team] = start
         self.maps_played[team] = 0
 
