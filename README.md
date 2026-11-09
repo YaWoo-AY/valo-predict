@@ -51,6 +51,26 @@ python -m valo export --mock-upcoming 4         # writes web/public/data/*.json 
 are always re-downloaded, and a match cached before it finished is re-downloaded once it completes.
 `export` predicts every upcoming match from the state after the last completed one.
 
+## Tier 2 seeding (Phase 4)
+
+Teams new to the partnered leagues are the model's weakest spot. Their Challengers (tier 2)
+results seed their starting point, and nothing else: tier 2 matches never enter Elo, training,
+backtests or the website (everything tier-1-only reads the `tier1_matches` view).
+
+```bash
+python -m valo scrape-tier2 --dry-run      # the 36 newcomer teams since 2024
+python -m valo scrape-tier2                # about an hour: their tier 2 matches in the year before joining
+python -m valo report                      # shows "tier 2 (seeding only): N matches"
+python -m valo tune-tier2                  # scores seeding settings on dev periods only; changes nothing
+```
+
+- **Team seed** (`t2_scale` in `config/elo_params.json`): a newcomer starts at region average − gap
+  + scale × the Elo gap implied by its tier 2 map win rate (shrunk with 10 pseudo-maps at 50%).
+- **Player seed** (`t2_player_discount` in `config/map_model.json` → `features`): a new player's
+  rating is pulled toward 1 + discount × (tier 2 rating − 1) instead of 1.0; tier 1 maps take over.
+- Both default to 0 (off), so frozen versions reproduce exactly. Choose values from `tune-tier2`,
+  then `freeze v4` before the 2027 Kickoffs.
+
 ## Evaluation protocol (from Phase 4)
 
 | Period | Dates | Use |

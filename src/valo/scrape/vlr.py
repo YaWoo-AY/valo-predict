@@ -47,3 +47,32 @@ def parse_event_match_list(html: str) -> list[dict]:
         completed = bool(status and status.get_text(strip=True).lower() == "completed")
         out.append({"match_id": match_id, "url": VLR_BASE + href, "completed": completed})
     return out
+
+
+def team_matches_url(team_id: int, page: int = 1) -> str:
+    return f"{VLR_BASE}/team/matches/{team_id}/?group=completed&page={page}"
+
+
+TEAM_ROW_DATE = re.compile(r"(\d{4})/(\d{2})/(\d{2})")
+
+
+def parse_team_match_list(html: str) -> list[dict]:
+    """[{'match_id', 'date' ('YYYY-MM-DD' or None)}] from a team's completed-matches page.
+
+    Deliberately generic: any link shaped like a match page counts, and the date is read from
+    the link's text when VLR shows one (as YYYY/MM/DD). Rows without a readable date are kept
+    with date None; their date comes from the match page itself.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    out, seen = [], set()
+    for a in soup.find_all("a", href=True):
+        m = MATCH_HREF.match(a["href"])
+        if not m:
+            continue
+        match_id = int(m.group(1))
+        if match_id in seen:
+            continue
+        seen.add(match_id)
+        d = TEAM_ROW_DATE.search(a.get_text(" ", strip=True))
+        out.append({"match_id": match_id, "date": f"{d.group(1)}-{d.group(2)}-{d.group(3)}" if d else None})
+    return out

@@ -20,7 +20,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from valo.evaluate.backtest import Dataset, MatchRow, load_dataset, split_of
+from valo.evaluate.backtest import Dataset, MatchRow, load_dataset, seed_for, split_of
 from valo.ratings.elo import EloModel, EloParams, expected
 
 FEATURE_GROUPS: dict[str, list[str]] = {
@@ -74,6 +74,9 @@ class FeatureConfig:
     player_prior_strength: float = 8.0
     k_region: float = 8.0             # region-strength step on cross-region maps
     experience_cap: float | None = None  # count at most this many maps of experience (None = no cap)
+    t2_player_discount: float = 0.0   # 0 = off; else a new player's rating shrinks toward
+                                      # 1 + discount x (tier 2 rating - 1) instead of toward 1.0
+    t2_window_days: float = 365.0
 
 
 @dataclass
@@ -143,7 +146,8 @@ class FeatureBuilder:
             players = self._lineup(m, t) or sorted(st.last_lineup.get(t, set()))
             if not players:
                 return 1.0, 0.0, 0.0
-            ratings = [st.player[p].rate(day, hl, 1.0, c.player_prior_strength) for p in players]
+            ratings = [st.player[p].rate(day, hl, self._player_prior(p, day), c.player_prior_strength)
+                       for p in players]
             prev = st.last_lineup.get(t, set())
             continuity = len(prev & set(players)) if prev else 5.0
             standins = sum(1 for p in players if st.team_player[(t, p)].count(day, 90.0) < 3)
@@ -161,6 +165,15 @@ class FeatureBuilder:
             return math.log1p(min(day - last, 60.0)) if last is not None else math.log1p(60.0)
         f["rest_diff"] = rest(a) - rest(b)
         return f
+
+    def _player_prior(self, player: int, day: float) -> float:
+        """Shrinkage target for a player's rating: 1.0 (league average), or, with tier 2 seeding
+        on, their discounted tier 2 rating. Tier 1 maps take over as they accumulate."""
+        c = self.cfg
+        if not c.t2_player_discount:
+            return 1.0
+        r, n = self.data.tier2.player_rating(player, day, c.t2_window_days)
+        return 1.0 + c.t2_player_discount * (r - 1.0) if n else 1.0
 
     def _lineup(self, m: MatchRow, team: int) -> list[int]:
         for mp in m.maps:
@@ -219,8 +232,8 @@ class FeatureBuilder:
         for m in self.data.matches:
             day = _days(m.date)
             st.elo.start_season(int(m.date[:4]))
-            st.elo.ensure_team(m.team_a, self.data.team_region.get(m.team_a))
-            st.elo.ensure_team(m.team_b, self.data.team_region.get(m.team_b))
+            for t in (m.team_a, m.team_b):
+                st.elo.ensure_team(t, self.data.team_region.get(t), seed_for(self.data, self.elo_params, t, m.date))
             if on_match is not None:
                 on_match(st, m, day)
             for mp in m.maps:

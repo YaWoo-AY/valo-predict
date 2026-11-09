@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from valo.evaluate.backtest import MatchRow, load_dataset
+from valo.evaluate.backtest import MatchRow, load_dataset, seed_for
 from valo.evaluate.map_backtest import load_vetoes
 from valo.features.build import FEATURE_GROUPS, FeatureBuilder, FeatureConfig, _days, load_side_tables
 from valo.models.map_model import MapModel
@@ -61,7 +61,7 @@ class Predictor:
         # Veto habits from every recorded veto, in date order.
         vetoes, _ = load_vetoes(conn)
         self.veto = VetoModel()
-        dates = dict(conn.execute("SELECT match_id, date FROM matches"))
+        dates = dict(conn.execute("SELECT match_id, date FROM tier1_matches"))   # tier 2 vetoes are skipped
         latest_pool, latest_date = None, ""
         for mid in sorted(vetoes, key=lambda m: dates.get(m) or ""):
             info, date = vetoes[mid], dates.get(mid)
@@ -83,7 +83,7 @@ class Predictor:
                 """SELECT t.team_id, t.name, t.tag, t.region FROM teams t
                    LEFT JOIN team_aliases a ON a.team_id = t.team_id
                    WHERE lower(t.name) = ? OR lower(t.tag) = ? OR lower(a.alias) = ?
-                   ORDER BY (SELECT MAX(date) FROM matches m WHERE t.team_id IN (m.team_a, m.team_b)) DESC
+                   ORDER BY (SELECT MAX(date) FROM tier1_matches m WHERE t.team_id IN (m.team_a, m.team_b)) DESC
                    LIMIT 1""", (q, q, q)).fetchone()
         if row is None:
             raise KeyError(f"unknown team: {query!r}")
@@ -98,7 +98,8 @@ class Predictor:
         st = self.state
         st.elo.start_season(int(date[:4]))
         for t in (a, b):
-            st.elo.ensure_team(t.team_id, self.team_region.get(t.team_id) or t.region)
+            st.elo.ensure_team(t.team_id, self.team_region.get(t.team_id) or t.region,
+                               seed_for(self.builder.data, self.builder.elo_params, t.team_id, date))
         m = MatchRow(-1, date, a.team_id, b.team_id, best_of, winner=-1)
         pool = sorted(pool or self.current_pool)
         fmt = fmt or ("bo3" if best_of == 3 else "bo5")

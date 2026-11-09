@@ -13,7 +13,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from valo.evaluate.backtest import load_dataset, split_of
+from valo.evaluate.backtest import load_dataset, seed_for, split_of
 from valo.evaluate.metrics import calibration, summarise
 from valo.export import schemas as S
 from valo.features.build import _days
@@ -66,7 +66,7 @@ def predictions_file(conn: sqlite3.Connection, pred: Predictor, mock_upcoming: i
     out = []
     for mid, date, a, b, bo, stage, event in conn.execute(
             """SELECT m.match_id, m.date, m.team_a, m.team_b, m.best_of, m.stage, e.name
-               FROM matches m LEFT JOIN events e USING (event_id)
+               FROM tier1_matches m LEFT JOIN events e USING (event_id)
                WHERE m.status = 'upcoming' AND m.team_a IS NOT NULL AND m.team_b IS NOT NULL AND m.date >= ?
                ORDER BY m.date""", (now[:10],)):
         out.append(build_prediction(conn, pred, a, b, bo or 3, date, mid, event, stage))
@@ -79,7 +79,7 @@ def mock_predictions(conn: sqlite3.Connection, pred: Predictor, n: int) -> list[
     """Hypothetical matchups between active top teams, clearly flagged mock=True."""
     cutoff = pred.data_cutoff or _now()
     active = [t for (t,) in conn.execute(
-        "SELECT DISTINCT team_id FROM teams t JOIN matches m ON t.team_id IN (m.team_a, m.team_b) WHERE m.date >= ?",
+        "SELECT DISTINCT team_id FROM teams t JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) WHERE m.date >= ?",
         (f"{int(cutoff[:4]) - 1}{cutoff[4:]}",))]
     ranked = sorted(active, key=lambda t: -pred.state.elo.rating.get(t, 0.0))[: 2 * n]
     out = []
@@ -126,7 +126,7 @@ def rating_histories(pred: Predictor, conn: sqlite3.Connection) -> dict[int, lis
     for m in data.matches:
         elo.start_season(int(m.date[:4]))
         for t in (m.team_a, m.team_b):
-            elo.ensure_team(t, data.team_region.get(t))
+            elo.ensure_team(t, data.team_region.get(t), seed_for(data, pred.builder.elo_params, t, m.date))
         for mp in m.maps:
             elo.update(m.team_a, m.team_b, mp["map_name"], mp["winner"] == m.team_a, None, mp["score_a"], mp["score_b"])
         for t in (m.team_a, m.team_b):
@@ -142,7 +142,7 @@ def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400
     since = time.strftime("%Y-%m-%d", time.gmtime((day - active_days) * 86400))
     teams = conn.execute(
         """SELECT t.team_id, t.name, t.tag, t.region, MAX(m.date) FROM teams t
-           JOIN matches m ON t.team_id IN (m.team_a, m.team_b) AND m.status = 'completed'
+           JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) AND m.status = 'completed'
            GROUP BY t.team_id HAVING MAX(m.date) >= ?""", (since,)).fetchall()
     histories = rating_histories(pred, conn)
     handles = dict(conn.execute("SELECT player_id, handle FROM players"))
@@ -157,7 +157,7 @@ def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400
                 for mp in pred.current_pool]
         form = []
         for mid, date, a, b, sa, sb, winner in conn.execute(
-                """SELECT match_id, date, team_a, team_b, score_a, score_b, winner FROM matches
+                """SELECT match_id, date, team_a, team_b, score_a, score_b, winner FROM tier1_matches
                    WHERE status = 'completed' AND ? IN (team_a, team_b) ORDER BY date DESC LIMIT 10""", (team_id,)):
             us_a = a == team_id
             form.append(S.FormEntry(match_id=mid, date=date, opponent_id=b if us_a else a, won=winner == team_id,
@@ -269,6 +269,6 @@ def write_schemas(out_dir: Path) -> list[Path]:
 
 def split_counts(conn: sqlite3.Connection) -> dict[str, int]:
     counts = defaultdict(int)
-    for (date,) in conn.execute("SELECT date FROM matches WHERE status = 'completed'"):
+    for (date,) in conn.execute("SELECT date FROM tier1_matches WHERE status = 'completed'"):
         counts[split_of(date)] += 1
     return dict(counts)
