@@ -5,3 +5,4 @@ __pycache__/
 *.egg-info/
 data/raw_html/
 data/*.db
+data/logs/
