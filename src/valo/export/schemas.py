@@ -1,4 +1,4 @@
-"""The JSON format the website reads. Version 1.0.
+"""The JSON format the website reads. Version 1.1.
 
 Rules:
 - Every file has `schema_version`. A change that removes or renames a field bumps the major
@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"   # 1.1: optional MetricsFile.live (live track record)
 
 Prob = float  # documented range 0..1; checked by validators below
 Region = Literal["americas", "emea", "pacific", "china"]
@@ -193,6 +193,15 @@ class CalibrationBucket(_Base):
     observed: float
 
 
+class LiveMetrics(_Base):
+    n: int = Field(description="Settled live predictions (locked before the match)")
+    void: int = Field(description="Locks voided because the match's teams changed after locking")
+    pending: int = Field(description="Locked, match not played yet")
+    model: Summary | None = None
+    elo: Summary | None = None
+    since: str | None = Field(default=None, description="Date of the first locked prediction")
+
+
 class MetricsFile(_Base):
     schema_version: str = SCHEMA_VERSION
     generated_at: str
@@ -201,6 +210,7 @@ class MetricsFile(_Base):
     monthly: list[MonthPoint]
     calibration_series: list[CalibrationBucket] = Field(description="Favourite's side, valid + test")
     record_vs_elo: dict = Field(description="Series where model and Elo disagree on the favourite")
+    live: LiveMetrics | None = Field(default=None, description="Added in 1.1: the live track record")
 
 
 # ---- meta.json ---------------------------------------------------------------------------

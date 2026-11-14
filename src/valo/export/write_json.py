@@ -62,14 +62,11 @@ def build_prediction(conn: sqlite3.Connection, pred: Predictor, team_a: int, tea
 
 
 def predictions_file(conn: sqlite3.Connection, pred: Predictor, mock_upcoming: int = 0) -> S.PredictionsFile:
+    """Upcoming matches as they were LOCKED (python -m valo lock / daily), so the site shows
+    exactly the prediction that will be scored. Unlocked matches are not shown."""
+    from valo.live import pending
     now = _now()
-    out = []
-    for mid, date, a, b, bo, stage, event in conn.execute(
-            """SELECT m.match_id, m.date, m.team_a, m.team_b, m.best_of, m.stage, e.name
-               FROM tier1_matches m LEFT JOIN events e USING (event_id)
-               WHERE m.status = 'upcoming' AND m.team_a IS NOT NULL AND m.team_b IS NOT NULL AND m.date >= ?
-               ORDER BY m.date""", (now[:10],)):
-        out.append(build_prediction(conn, pred, a, b, bo or 3, date, mid, event, stage))
+    out = [S.Prediction.model_validate(p) for p in pending(conn)]
     if mock_upcoming:
         out += mock_predictions(conn, pred, mock_upcoming)
     return S.PredictionsFile(generated_at=now, predictions=out)
@@ -93,6 +90,24 @@ def mock_predictions(conn: sqlite3.Connection, pred: Predictor, n: int) -> list[
 
 
 # ---- results.json ------------------------------------------------------------------------
+def live_results(conn: sqlite3.Connection) -> list[S.Result]:
+    """Settled live predictions (void locks are left out; metrics counts them)."""
+    from valo.live import settled
+    out = []
+    for s in settled(conn):
+        if s.a_won is None:
+            continue
+        p = s.prediction
+        out.append(S.Result(
+            match_id=s.match_id, date=p["date"], event=p.get("event"), stage=p.get("stage"), best_of=p["best_of"],
+            team_a=S.TeamBrief(**p["team_a"]), team_b=S.TeamBrief(**p["team_b"]),
+            p_a_win=s.p_a_win, p_a_win_elo=s.p_a_win_elo,
+            predicted_scores=[S.ScoreProb(**x) for x in p["scores"]],   # pre-veto: the locked distribution
+            score=s.score, winner_id=s.winner_id, favourite_won=(s.p_a_win >= 0.5) == bool(s.a_won),
+            log_loss=round(_ll(s.p_a_win, s.a_won), 5), period="live", source="live"))
+    return out
+
+
 def results_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.ResultsFile:
     elo = dict(conn.execute("SELECT match_id, p_pre FROM bt_series_predictions WHERE model = 'elo'"))
     rows = conn.execute(
@@ -114,7 +129,7 @@ def results_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.ResultsFi
             p_a_win=p, p_a_win_elo=elo.get(mid), predicted_scores=_scores(json.loads(dist)),
             score=f"{sa}-{sb}", winner_id=winner, favourite_won=(p >= 0.5) == bool(a_won),
             log_loss=round(_ll(p, a_won), 5), period=split, source="backtest"))
-    return S.ResultsFile(generated_at=_now(), results=out)
+    return S.ResultsFile(generated_at=_now(), results=live_results(conn) + out)
 
 
 # ---- teams.json ------------------------------------------------------------------------------
@@ -222,7 +237,21 @@ def metrics_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.MetricsFi
               "model_right": sum((p >= 0.5) == bool(y) for p, _, y in disagree),
               "elo_right": sum((q >= 0.5) == bool(y) for _, q, y in disagree)}
     return S.MetricsFile(generated_at=_now(), coin_flip_log_loss=round(math.log(2), 5), periods=periods,
-                         monthly=monthly, calibration_series=cal, record_vs_elo=record)
+                         monthly=monthly, calibration_series=cal, record_vs_elo=record, live=live_metrics(conn))
+
+
+def live_metrics(conn: sqlite3.Connection) -> S.LiveMetrics | None:
+    from valo.live import pending, settled
+    done = settled(conn)
+    waiting = len(pending(conn))
+    if not done and not waiting:
+        return None
+    scored = [s for s in done if s.a_won is not None]
+    first = conn.execute("SELECT MIN(locked_at) FROM live_predictions").fetchone()[0]
+    return S.LiveMetrics(
+        n=len(scored), void=len(done) - len(scored), pending=waiting, since=first,
+        model=S.Summary(**summarise([s.p_a_win for s in scored], [s.a_won for s in scored])) if scored else None,
+        elo=S.Summary(**summarise([s.p_a_win_elo for s in scored], [s.a_won for s in scored])) if scored else None)
 
 
 # ---- meta.json ----------------------------------------------------------------------------------
@@ -246,7 +275,8 @@ def write_all(out_dir: Path, files: dict[str, S._Base]) -> list[Path]:
     payloads = {}
     for name, obj in files.items():
         model = S.FILES[name]
-        payloads[name] = model.model_validate(obj.model_dump()).model_dump_json(indent=1)
+        # Compact (no indentation): the files are committed daily, so size matters.
+        payloads[name] = model.model_validate(obj.model_dump()).model_dump_json()
     written = []
     for name, text in payloads.items():
         path = out_dir / name
