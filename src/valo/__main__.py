@@ -14,6 +14,9 @@
   map-backtest [--ablate]         map model + veto model + series odds, scored against Elo
   predict TEAM_A TEAM_B [--bo 5]  pre-veto odds for any matchup, from the current state
   export [--mock-upcoming N]      write the website JSON (predictions, results, teams, metrics, meta)
+  lock [--horizon 14]             lock predictions for upcoming matches (append-only; first lock counts)
+  daily [--backtest] [--build-site] [--publish]
+                                  the scheduled job: scrape, lock, export, (build), (publish)
   freeze NAME [--note]            save the current settings as a frozen version (never overwritten)
   holdout-report [--frozen v1]    score frozen vs current settings on 2027+ matches (the only holdout view)
   ratings [--region R] [--top N]  current Elo ratings
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import os
 import json
 import logging
 import re
@@ -543,6 +547,123 @@ def cmd_export(args) -> None:
     print(f"{real} upcoming predictions, {len(predictions.predictions) - real} mock; model {meta.model_version}")
 
 
+def cmd_lock(args) -> None:
+    from valo.live import lock_upcoming
+    conn = connect()
+    init_db(conn)
+    groups, C, fcfg, exclude = _load_map_settings()
+    version = _current_version_name(groups, C, fcfg, exclude)
+    locked = lock_upcoming(conn, _predictor(conn), version, horizon_days=args.horizon)
+    total = conn.execute("SELECT COUNT(*) FROM live_predictions").fetchone()[0]
+    print(f"locked {len(locked)} new predictions with model {version} ({total} locked in total)")
+
+
+def _active_events(conn, days: int = 21) -> list:
+    """Events from the events file that can still change: no matches yet, upcoming matches,
+    or a match in the last `days` days. Finished seasons are skipped (their pages are cached)."""
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+    out = []
+    for e in read_events(config.ROOT / "config" / "events.csv"):
+        last, upcoming = conn.execute(
+            "SELECT MAX(date), SUM(status = 'upcoming') FROM matches WHERE event_id = ?", (e.event_id,)).fetchone()
+        if last is None or (upcoming or 0) > 0 or last >= cutoff:
+            out.append(e)
+    return out
+
+
+def cmd_daily(args) -> None:
+    """The scheduled job: scrape what can have changed, lock new predictions, export, and
+    optionally rebuild the site and publish the data. Each step reports; a failing build or
+    publish does not undo the earlier steps."""
+    import subprocess
+    from pathlib import Path
+    from valo.export import write_json as wj
+    from valo.live import lock_upcoming
+    started = time.time()
+    conn = connect()
+    init_db(conn)
+    print(f"=== daily run {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}")
+
+    if not args.skip_scrape:
+        events = _active_events(conn)
+        print(f"\n[1/5] scrape: {len(events)} active events")
+        fetcher = Fetcher()
+        for e in events:
+            _, _, blocked = _scrape_event(fetcher, conn, e.event_id, e.tier, e.region)
+            if blocked:
+                print("  the site refused a request: stopping the scrape; the rest of the run continues")
+                break
+    else:
+        print("\n[1/5] scrape: skipped")
+
+    last_bt = conn.execute("SELECT MAX(created_at) FROM bt_runs WHERE model = 'map_lr'").fetchone()[0]
+    stale = args.backtest_every_days and (last_bt is None or last_bt < time.strftime(
+        "%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - args.backtest_every_days * 86400)))
+    if args.backtest or stale:
+        from valo.evaluate import map_backtest as mb
+        from valo.evaluate.backtest import load_dataset, run as elo_run, save as elo_save
+        print("\n[2/5] backtests: refreshing Elo and map-model backtests")
+        params = _load_elo_params()
+        elo_save(conn, elo_run(load_dataset(conn), params))
+        groups, C, fcfg, exclude = _load_map_settings()
+        mb.save(conn, mb.run(conn, params, groups=groups, C=C, feature_cfg=fcfg, exclude=exclude, verbose=False),
+                {"groups": groups, "C": C, "exclude": exclude})
+    else:
+        print("\n[2/5] backtests: skipped (add --backtest, e.g. weekly)")
+
+    groups, C, fcfg, exclude = _load_map_settings()
+    version = _current_version_name(groups, C, fcfg, exclude)
+    pred = _predictor(conn)
+    locked = lock_upcoming(conn, pred, version, horizon_days=args.horizon)
+    print(f"\n[3/5] lock: {len(locked)} new predictions locked with model {version}")
+
+    out = Path(args.out)
+    if conn.execute("SELECT COUNT(*) FROM bt_series_predictions WHERE model = 'map_lr'").fetchone()[0] == 0:
+        print("\n[4/5] export: skipped: no map-model backtest yet (run once with --backtest)")
+    else:
+        predictions = wj.predictions_file(conn, pred, mock_upcoming=args.mock_upcoming)
+        results, teams, metrics = wj.results_file(conn), wj.teams_file(conn, pred), wj.metrics_file(conn)
+        counts = {"predictions": len(predictions.predictions), "results": len(results.results),
+                  "teams": len(teams.teams), **{f"matches_{k}": v for k, v in wj.split_counts(conn).items()}}
+        meta = wj.meta_file(conn, pred, version, sorted(p.stem for p in FROZEN_DIR.glob("*.json")), counts)
+        wj.write_all(out, {"predictions.json": predictions, "results.json": results, "teams.json": teams,
+                           "metrics.json": metrics, "meta.json": meta})
+        live = metrics.live
+        print(f"\n[4/5] export: {len(predictions.predictions)} upcoming, "
+              f"{live.n if live else 0} live results, written to {out}")
+
+    if args.build_site:
+        web = config.ROOT / "web"
+        print("\n[5/5] site: npm run build")
+        r = subprocess.run(["npm", "run", "build"], cwd=web, shell=os.name == "nt", capture_output=True, text=True)
+        print("  build ok" if r.returncode == 0 else f"  BUILD FAILED\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    if args.publish:
+        _publish(out)
+    print(f"\n=== done in {time.time() - started:.0f}s")
+
+
+def _publish(out) -> None:
+    """Commit the exported data and push it; the GitHub workflow rebuilds and deploys the site."""
+    import subprocess
+    root = str(config.ROOT)
+
+    def git(*a):
+        return subprocess.run(["git", "-C", root, *a], capture_output=True, text=True)
+
+    rel = str(out.relative_to(config.ROOT)) if out.is_relative_to(config.ROOT) else str(out)
+    git("add", rel)
+    if git("diff", "--cached", "--quiet").returncode == 0:
+        print("  publish: no data changes to commit")
+        return
+    msg = f"data: daily update {time.strftime('%Y-%m-%d %H:%M', time.gmtime())} UTC"
+    r = git("commit", "-m", msg)
+    if r.returncode != 0:
+        print(f"  publish: commit failed\n{r.stdout}{r.stderr}")
+        return
+    r = git("push")
+    print("  publish: pushed" if r.returncode == 0 else f"  publish: PUSH FAILED (data is committed locally)\n{r.stderr}")
+
+
 def cmd_ratings(args) -> None:
     conn = connect()
     init_db(conn)
@@ -613,6 +734,20 @@ def main(argv: list[str] | None = None) -> None:
     ex.add_argument("--mock-upcoming", type=int, default=0, help="add N hypothetical matchups (flagged mock)")
     ex.add_argument("--schema", action="store_true", help="also write JSON Schema files to OUT/schema/")
     ex.set_defaults(fn=cmd_export)
+    lk = sub.add_parser("lock")
+    lk.add_argument("--horizon", type=float, default=14, help="lock matches starting within this many days")
+    lk.set_defaults(fn=cmd_lock)
+    dl = sub.add_parser("daily")
+    dl.add_argument("--skip-scrape", action="store_true")
+    dl.add_argument("--backtest", action="store_true", help="also refresh both backtests (slower; weekly is enough)")
+    dl.add_argument("--backtest-every-days", type=float, default=0,
+                    help="refresh the backtests when the last one is older than this (0 = only with --backtest)")
+    dl.add_argument("--horizon", type=float, default=14)
+    dl.add_argument("--out", default=str(config.ROOT / "web" / "public" / "data"))
+    dl.add_argument("--mock-upcoming", type=int, default=0)
+    dl.add_argument("--build-site", action="store_true", help="run `npm run build` in web/ afterwards")
+    dl.add_argument("--publish", action="store_true", help="git commit + push the exported data")
+    dl.set_defaults(fn=cmd_daily)
     fz = sub.add_parser("freeze")
     fz.add_argument("name", help="version name, e.g. v1")
     fz.add_argument("--note", default="")
