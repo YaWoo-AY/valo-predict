@@ -204,3 +204,25 @@ CREATE TABLE IF NOT EXISTS team_map_ratings (
 CREATE VIEW IF NOT EXISTS tier1_matches AS
     SELECT m.* FROM matches m LEFT JOIN events e ON e.event_id = m.event_id
     WHERE e.tier IS NULL OR e.tier = 1;
+
+-- ---- Phase 6: live predictions -----------------------------------------------------------
+-- One row per match, written before the match starts and never changed afterwards. The
+-- triggers make the table append-only at the database level: an UPDATE or DELETE aborts.
+CREATE TABLE IF NOT EXISTS live_predictions (
+    match_id      INTEGER PRIMARY KEY,
+    locked_at     TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    match_date    TEXT,
+    team_a        INTEGER NOT NULL,
+    team_b        INTEGER NOT NULL,
+    best_of       INTEGER NOT NULL,
+    p_a_win       REAL NOT NULL,             -- model, pre-veto
+    p_a_win_elo   REAL NOT NULL,             -- Elo baseline at the same moment
+    prediction    TEXT NOT NULL              -- the full prediction exactly as published (JSON)
+);
+
+CREATE TRIGGER IF NOT EXISTS live_predictions_no_update BEFORE UPDATE ON live_predictions
+BEGIN SELECT RAISE(ABORT, 'live_predictions is append-only: locked predictions cannot change'); END;
+
+CREATE TRIGGER IF NOT EXISTS live_predictions_no_delete BEFORE DELETE ON live_predictions
+BEGIN SELECT RAISE(ABORT, 'live_predictions is append-only: locked predictions cannot be deleted'); END;

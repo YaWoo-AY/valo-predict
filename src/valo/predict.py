@@ -131,6 +131,12 @@ class Predictor:
             "reasons": self.reasons(generic, a, b),
         }
 
+    def elo_series_prob(self, team_a: int, team_b: int, best_of: int) -> float:
+        """The Elo baseline's pre-veto series odds from the current state (call after predict())."""
+        from valo.ratings.series import series_win_prob
+        p = self.state.elo.p_map(team_a, team_b)
+        return series_win_prob([p] * (2 * (best_of // 2 + 1) - 1), best_of)
+
     def reasons(self, row: pd.DataFrame, a: TeamRef, b: TeamRef, top: int = 3) -> list[dict]:
         """The largest contributions to the log-odds, phrased from the favoured team's side."""
         coefs = self.model.coefficients()

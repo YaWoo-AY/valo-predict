@@ -15,22 +15,6 @@ from valo.predict import Predictor
 from valo.ratings.elo import EloParams
 
 
-@pytest.fixture
-def exported_db(league_db):
-    conn = league_db
-    conn.executemany("UPDATE teams SET tag = ?, region = 'emea' WHERE team_id = ?", [("ONE", 1), ("TWO", 2)])
-    for mid in range(1000, 1024):   # give the synthetic league a full 7-map veto
-        conn.execute("DELETE FROM vetoes WHERE match_id = ?", (mid,))
-        conn.executemany("INSERT INTO vetoes (match_id, step, team_id, action, map) VALUES (?, ?, ?, ?, ?)",
-                         [(mid, 1, 1, "ban", "Icebox"), (mid, 2, 2, "ban", "Split"), (mid, 3, 1, "pick", "Ascent"),
-                          (mid, 4, 2, "pick", "Bind"), (mid, 5, 1, "ban", "Lotus"), (mid, 6, 2, "ban", "Sunset"),
-                          (mid, 7, None, "decider", "Haven")])
-    conn.commit()
-    elo_save(conn, elo_run(load_dataset(conn), EloParams()))
-    mb.save(conn, mb.run(conn, EloParams(), verbose=False), {"C": 0.03})
-    return conn
-
-
 def test_predictor_outputs_are_consistent(exported_db):
     pred = Predictor(exported_db, EloParams(), mb.DEFAULT_GROUPS)
     assert pred.current_pool == sorted(["Icebox", "Split", "Ascent", "Bind", "Lotus", "Sunset", "Haven"])
@@ -93,5 +77,9 @@ def test_upcoming_page_parses_and_exports(synthetic_html, exported_db, tmp_path)
     load_match(exported_db, rec, event_tier=1)
     assert exported_db.execute("SELECT status FROM matches WHERE match_id = 777").fetchone()[0] == "upcoming"
     pred = Predictor(exported_db, EloParams(), mb.DEFAULT_GROUPS)     # upcoming match must not break training
+    assert wj.predictions_file(exported_db, pred).predictions == []   # not shown until locked
+    from valo.live import lock_upcoming
+    assert lock_upcoming(exported_db, pred, "test", now="2026-01-01T00:00:00Z", horizon_days=40000) == [777]
     out = wj.predictions_file(exported_db, pred)
     assert [p.match_id for p in out.predictions] == [777] and out.predictions[0].mock is False
+    assert out.predictions[0].locked_at == "2026-01-01T00:00:00Z"

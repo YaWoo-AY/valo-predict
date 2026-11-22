@@ -89,3 +89,23 @@ def league_db():
                             VALUES (?, ?, ?, ?, ?, 13, 7, 1)""", (map_id, mid, name, order, picker))
     conn.commit()
     return conn
+
+
+@pytest.fixture
+def exported_db(league_db):
+    from valo.evaluate import map_backtest as mb
+    from valo.evaluate.backtest import load_dataset, run as elo_run, save as elo_save
+    from valo.ratings.elo import EloParams
+
+    conn = league_db
+    conn.executemany("UPDATE teams SET tag = ?, region = 'emea' WHERE team_id = ?", [("ONE", 1), ("TWO", 2)])
+    for mid in range(1000, 1024):   # give the synthetic league a full 7-map veto
+        conn.execute("DELETE FROM vetoes WHERE match_id = ?", (mid,))
+        conn.executemany("INSERT INTO vetoes (match_id, step, team_id, action, map) VALUES (?, ?, ?, ?, ?)",
+                         [(mid, 1, 1, "ban", "Icebox"), (mid, 2, 2, "ban", "Split"), (mid, 3, 1, "pick", "Ascent"),
+                          (mid, 4, 2, "pick", "Bind"), (mid, 5, 1, "ban", "Lotus"), (mid, 6, 2, "ban", "Sunset"),
+                          (mid, 7, None, "decider", "Haven")])
+    conn.commit()
+    elo_save(conn, elo_run(load_dataset(conn), EloParams()))
+    mb.save(conn, mb.run(conn, EloParams(), verbose=False), {"C": 0.03})
+    return conn
