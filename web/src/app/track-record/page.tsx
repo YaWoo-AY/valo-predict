@@ -9,7 +9,7 @@ export default function TrackRecordPage() {
   const metrics = getMetrics();
   const results = getResults().results;
   const meta = getMeta();
-  const live = results.filter((r) => r.source === "live");
+  const lm = metrics.live ?? null;
   const rec = metrics.record_vs_elo;
 
   return (
@@ -23,15 +23,41 @@ export default function TrackRecordPage() {
         </p>
       </div>
 
-      <Panel className="border-warn/40">
-        <p className="text-sm">
-          <span className="text-warn">{live.length ? `${live.length} live predictions` : "No live predictions yet."}</span>{" "}
-          <span className="text-mute">
-            Everything below is a walk-forward replay: each prediction used only earlier matches, but none were
-            published in advance. Live predictions, locked before each match, start with the 2027 season.
-          </span>
-        </p>
-      </Panel>
+      {lm && lm.n > 0 && lm.model && lm.elo ? (
+        <Panel className="border-a/40">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="label">Live record · locked before each match{lm.since ? ` since ${shortDate(lm.since)}` : ""}</h2>
+            <span className="text-xs text-mute">{lm.pending} waiting{lm.void ? ` · ${lm.void} void (teams changed)` : ""}</span>
+          </div>
+          <div className="mt-4 grid gap-6 sm:grid-cols-3">
+            <div>
+              <p className="num text-3xl font-semibold text-a">{lm.model.log_loss.toFixed(3)}</p>
+              <p className="text-sm text-mute">model log loss · Elo <span className="num">{lm.elo.log_loss.toFixed(3)}</span></p>
+            </div>
+            <div>
+              <p className="num text-3xl font-semibold">{pct(lm.model.accuracy)}</p>
+              <p className="text-sm text-mute">winner right, {lm.n} series</p>
+            </div>
+            <div>
+              <p className="num text-3xl font-semibold">{pct(lm.model.ece, 1)}</p>
+              <p className="text-sm text-mute">calibration error</p>
+            </div>
+          </div>
+          {lm.n < 40 && <p className="mt-3 text-xs text-faint">Fewer than 40 series: too few to judge yet.</p>}
+        </Panel>
+      ) : (
+        <Panel className="border-warn/40">
+          <p className="text-sm">
+            <span className="text-warn">
+              {lm && lm.pending ? `${lm.pending} predictions locked, waiting for results.` : "No live predictions yet."}
+            </span>{" "}
+            <span className="text-mute">
+              Everything below is a walk-forward replay: each prediction used only earlier matches, but none were
+              published in advance. Live predictions, locked before each match, start with the 2027 season.
+            </span>
+          </p>
+        </Panel>
+      )}
 
       <div className="grid gap-5 md:grid-cols-3">
         {metrics.periods.map((p) => (
@@ -74,7 +100,7 @@ export default function TrackRecordPage() {
               <tr>{["Date", "Match", "Model", "Result", ""].map((h) => <th key={h} className="label pb-2 font-normal">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {results.slice(0, 40).map((r) => {
+              {results.slice(0, 40).map((r) => {   // live results come first, then the backtest
                 const favA = r.p_a_win >= 0.5;
                 const fav = favA ? r.team_a : r.team_b;
                 const winner = r.winner_id === r.team_a.team_id ? r.team_a : r.team_b;
@@ -89,7 +115,10 @@ export default function TrackRecordPage() {
                         const [x, y] = r.score.split("-").map(Number);
                         return `${Math.max(x, y)}-${Math.min(x, y)}`;
                       })()}</span></td>
-                    <td className={`py-2 text-xs ${r.favourite_won ? "text-a" : "text-b"}`}>{r.favourite_won ? "✓" : "✗"}</td>
+                    <td className={`py-2 text-xs ${r.favourite_won ? "text-a" : "text-b"}`}>
+                      {r.favourite_won ? "✓" : "✗"}
+                      {r.source === "live" && <span className="label ml-2 text-a">live</span>}
+                    </td>
                   </tr>
                 );
               })}

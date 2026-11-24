@@ -1,4 +1,4 @@
-// Types for the JSON files in public/data (format v1.0, see ../../README.md).
+// Types for the JSON files in public/data (format v1.1, see ../../README.md).
 // They mirror src/valo/export/schemas.py on the Python side.
 
 export const SUPPORTED_MAJOR = 1;
@@ -137,6 +137,15 @@ export interface MetricsFile {
   }[];
   calibration_series: { lo: number; hi: number; n: number; mean_pred: number; observed: number }[];
   record_vs_elo: { series_where_favourites_differ: number; model_right: number; elo_right: number };
+  /** Added in 1.1: the live track record (predictions locked before each match). */
+  live?: {
+    n: number;
+    void: number;
+    pending: number;
+    model: Summary | null;
+    elo: Summary | null;
+    since: string | null;
+  } | null;
 }
 
 export interface Meta {
