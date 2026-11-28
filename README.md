@@ -64,12 +64,47 @@ python -m valo report                      # shows "tier 2 (seeding only): N mat
 python -m valo tune-tier2                  # scores seeding settings on dev periods only; changes nothing
 ```
 
+Result (Nov 2026): with 954 tier 2 matches covering 16 of the 17 dev-period newcomers, neither seed
+helped (best team-seed scale 0 at every gap; player seed neutral to worse). Seeding stays off and
+v3 stays the candidate. A next attempt would need opponent-adjusted tier 2 ratings (whole
+Challengers leagues scraped), not raw win rates.
+
 - **Team seed** (`t2_scale` in `config/elo_params.json`): a newcomer starts at region average − gap
   + scale × the Elo gap implied by its tier 2 map win rate (shrunk with 10 pseudo-maps at 50%).
 - **Player seed** (`t2_player_discount` in `config/map_model.json` → `features`): a new player's
   rating is pulled toward 1 + discount × (tier 2 rating − 1) instead of 1.0; tier 1 maps take over.
 - Both default to 0 (off), so frozen versions reproduce exactly. Choose values from `tune-tier2`,
   then `freeze v4` before the 2027 Kickoffs.
+
+## Running it every day (Phase 6)
+
+```bash
+python -m valo lock                 # lock predictions for upcoming matches (first lock counts, forever)
+python -m valo daily --publish      # scrape active events, lock, export, git commit + push the data
+```
+
+**Locking.** `live_predictions` is append-only: database triggers reject any UPDATE or DELETE.
+A match is locked once its two teams are known and it starts within 14 days; it is scored after it
+finishes. If VLR later records different teams for that match, the lock is void (shown, never scored).
+The site's Upcoming page shows only locked predictions, and the Track record page shows the live
+record separately from the backtest.
+
+**On your PC (Windows Task Scheduler).** `scripts/daily.ps1` runs `daily --publish` (backtests are
+refreshed when older than 7 days) and logs to `data/logs/`. Register it to run every 3 hours:
+
+```powershell
+schtasks /Create /TN "valo-predict daily" /SC HOURLY /MO 3 /F /TR "powershell -NoProfile -ExecutionPolicy Bypass -File E:\PROJECTS\valo-predict\scripts\daily.ps1"
+schtasks /Run /TN "valo-predict daily"      # run once now to check
+```
+
+Every 3 hours rather than daily: playoff matches only get their teams when the previous round
+ends, and a match can only be locked before it starts.
+
+**Publishing (GitHub Pages).** `--publish` commits `web/public/data` and pushes. The workflow
+`.github/workflows/pages.yml` then builds `web/` and deploys it. One-time setup on GitHub:
+Settings → Pages → Build and deployment → Source: **GitHub Actions**. Also commit
+`web/package-lock.json` (the workflow installs exactly those versions). The site appears at
+`https://<user>.github.io/valo-predict/`.
 
 ## Evaluation protocol (from Phase 4)
 
