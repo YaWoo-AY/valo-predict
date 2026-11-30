@@ -106,3 +106,21 @@ def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_pat
     assert sorted(p.name for p in out.iterdir()) == sorted(wj.S.FILES)
     cli.main(["daily", "--skip-scrape", "--horizon", "40000", "--out", str(out)])
     assert "[3/5] lock: 0 new predictions" in capsys.readouterr().out
+
+
+def test_mocks_only_while_no_real_matches(exported_db, monkeypatch, tmp_path, capsys):
+    import valo.__main__ as cli
+    monkeypatch.setattr(cli, "connect", lambda: exported_db)
+    monkeypatch.setattr(cli, "ELO_PARAMS_PATH", tmp_path / "x.json")
+    monkeypatch.setattr(cli, "MAP_MODEL_PATH", tmp_path / "y.json")
+    monkeypatch.setattr(cli, "FROZEN_DIR", tmp_path / "frozen")
+    out = tmp_path / "data"
+    args = ["daily", "--skip-scrape", "--horizon", "40000", "--out", str(out), "--mock-when-empty", "1"]
+    cli.main(args)
+    preds = json.loads((out / "predictions.json").read_text())["predictions"]
+    assert [p["mock"] for p in preds] == [True]
+    assert exported_db.execute("SELECT COUNT(*) FROM live_predictions").fetchone()[0] == 0   # mocks never lock
+    _upcoming(exported_db, 905, "2099-01-05T10:00:00Z")
+    cli.main(args)
+    preds = json.loads((out / "predictions.json").read_text())["predictions"]
+    assert [(p["match_id"], p["mock"]) for p in preds] == [(905, False)]

@@ -621,7 +621,11 @@ def cmd_daily(args) -> None:
     if conn.execute("SELECT COUNT(*) FROM bt_series_predictions WHERE model = 'map_lr'").fetchone()[0] == 0:
         print("\n[4/5] export: skipped: no map-model backtest yet (run once with --backtest)")
     else:
-        predictions = wj.predictions_file(conn, pred, mock_upcoming=args.mock_upcoming)
+        from valo.live import pending
+        # Between events there are no real upcoming matches: show hypothetical ones (badged
+        # "mock", never locked or scored) so the site is not empty. They stop once real ones exist.
+        mocks = args.mock_upcoming or (args.mock_when_empty if not pending(conn) else 0)
+        predictions = wj.predictions_file(conn, pred, mock_upcoming=mocks)
         results, teams, metrics = wj.results_file(conn), wj.teams_file(conn, pred), wj.metrics_file(conn)
         counts = {"predictions": len(predictions.predictions), "results": len(results.results),
                   "teams": len(teams.teams), **{f"matches_{k}": v for k, v in wj.split_counts(conn).items()}}
@@ -629,8 +633,9 @@ def cmd_daily(args) -> None:
         wj.write_all(out, {"predictions.json": predictions, "results.json": results, "teams.json": teams,
                            "metrics.json": metrics, "meta.json": meta})
         live = metrics.live
-        print(f"\n[4/5] export: {len(predictions.predictions)} upcoming, "
-              f"{live.n if live else 0} live results, written to {out}")
+        real = sum(not p.mock for p in predictions.predictions)
+        print(f"\n[4/5] export: {real} upcoming" + (f" (+{mocks} mock, no real matches yet)" if mocks else "")
+              + f", {live.n if live else 0} live results, written to {out}")
 
     if args.build_site:
         web = config.ROOT / "web"
@@ -744,7 +749,9 @@ def main(argv: list[str] | None = None) -> None:
                     help="refresh the backtests when the last one is older than this (0 = only with --backtest)")
     dl.add_argument("--horizon", type=float, default=14)
     dl.add_argument("--out", default=str(config.ROOT / "web" / "public" / "data"))
-    dl.add_argument("--mock-upcoming", type=int, default=0)
+    dl.add_argument("--mock-upcoming", type=int, default=0, help="always add N hypothetical matchups")
+    dl.add_argument("--mock-when-empty", type=int, default=0,
+                    help="add N hypothetical matchups only while there are no real upcoming matches")
     dl.add_argument("--build-site", action="store_true", help="run `npm run build` in web/ afterwards")
     dl.add_argument("--publish", action="store_true", help="git commit + push the exported data")
     dl.set_defaults(fn=cmd_daily)

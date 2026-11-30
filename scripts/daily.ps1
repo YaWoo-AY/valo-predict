@@ -8,7 +8,8 @@ Set-Location $root
 New-Item -ItemType Directory -Force "data\logs" | Out-Null
 $log = "data\logs\daily-$(Get-Date -Format 'yyyyMMdd-HHmm').log"
 
-& "$root\.venv\Scripts\python.exe" -m valo daily --publish --backtest-every-days 7 *>&1 | Tee-Object -FilePath $log
+# --mock-when-empty 4: between events, show 4 hypothetical matchups (badged "mock", never scored).
+& "$root\.venv\Scripts\python.exe" -m valo daily --publish --backtest-every-days 7 --mock-when-empty 4 *>&1 | Tee-Object -FilePath $log
 
 # Keep the last 60 logs.
 Get-ChildItem "data\logs\daily-*.log" | Sort-Object Name -Descending | Select-Object -Skip 60 | Remove-Item
