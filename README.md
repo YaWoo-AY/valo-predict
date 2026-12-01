@@ -76,6 +76,31 @@ Challengers leagues scraped), not raw win rates.
 - Both default to 0 (off), so frozen versions reproduce exactly. Choose values from `tune-tier2`,
   then `freeze v4` before the 2027 Kickoffs.
 
+## v4 search (Dec 2026): no change, v3 stays
+
+Tried on the development periods only (walk-forward, monthly refits; map log loss vs v3,
+Jul 2024 – Jun 2025 unless noted). A change needed a gain clearly larger than its standard error.
+Nothing passed, so there is no v4 and v3 goes into the 2027 Kickoffs. Code:
+`scripts/experiments/v4_features.py`.
+
+| Idea | Change | Verdict |
+|---|---|---|
+| Opponent-adjusted map strength (Elo residual per team and map) | −0.0002 ± 0.0003 | no map-specific signal, again |
+| Map comfort (share of a team's maps on this map) | +0.0003 ± 0.0005 | no |
+| Short-term form (45-day residual) | +0.0008 ± 0.0003 | worse |
+| Head-to-head residual | +0.0011 ± 0.0007 | worse |
+| Recent player form (60-day rating) | +0.0006 ± 0.0003 | worse |
+| Round-share Elo | −0.0012 ± 0.0015 on H1 2025, +0.0001 to +0.0017 over all 2024–H1 2025 | unstable |
+| Strength × decider interaction | −0.0005 ± 0.0008 (2024–H1 2025) | noise |
+| Separate confidence for picked vs decider maps | +0.0017 ± 0.0028 out of sample | no |
+| Half-life 90–365 days, player shrinkage 4–16 | all within ±0.0004 | current settings are fine |
+| Weighting recent training maps more | +0.0003 to +0.0013 | worse |
+| Regularisation C 0.01–1 | ±0.0001 | flat |
+
+One real pattern, not yet usable: in hindsight the model is a little overconfident on picked
+maps (calibration slope about 0.8) and underconfident on deciders (about 1.3), in both dev and
+test. Fitting that out of sample didn't help; revisit once the 2027 data adds more deciders.
+
 ## Running it every day (Phase 6)
 
 ```bash
