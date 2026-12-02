@@ -8,6 +8,7 @@ const NAV = [
   { href: "/simulator/", label: "Simulator" },
   { href: "/track-record/", label: "Track record" },
   { href: "/teams/", label: "Teams" },
+  { href: "/players/", label: "Players" },
   { href: "/about/", label: "Method" },
 ];
 

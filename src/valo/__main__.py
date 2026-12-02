@@ -14,6 +14,7 @@
   map-backtest [--ablate]         map model + veto model + series odds, scored against Elo
   predict TEAM_A TEAM_B [--bo 5]  pre-veto odds for any matchup, from the current state
   export [--mock-upcoming N]      write the website JSON (predictions, results, teams, metrics, meta)
+  fetch-logos                     download missing team logos into web/public/logos (needs a reparse first)
   lock [--horizon 14]             lock predictions for upcoming matches (append-only; first lock counts)
   daily [--backtest] [--build-site] [--publish]
                                   the scheduled job: scrape, lock, export, (build), (publish)
@@ -533,7 +534,8 @@ def cmd_export(args) -> None:
     groups, C, fcfg, exclude = _load_map_settings()
     predictions = wj.predictions_file(conn, pred, mock_upcoming=args.mock_upcoming)
     results = wj.results_file(conn)
-    teams = wj.teams_file(conn, pred)
+    teams = wj.teams_file(conn, pred, logos_dir=wj.logos_dir_for(out))
+    missing = sum(1 for t in teams.teams if t.logo is None)
     metrics = wj.metrics_file(conn)
     frozen = sorted(p.stem for p in FROZEN_DIR.glob("*.json"))
     counts = {"predictions": len(predictions.predictions), "results": len(results.results),
@@ -545,6 +547,32 @@ def cmd_export(args) -> None:
         print(f"wrote {p}  ({p.stat().st_size / 1024:.0f} KB)")
     real = sum(not p.mock for p in predictions.predictions)
     print(f"{real} upcoming predictions, {len(predictions.predictions) - real} mock; model {meta.model_version}")
+    if missing:
+        print(f"{missing} of {len(teams.teams)} teams have no logo file yet: run `python -m valo fetch-logos`")
+
+
+def cmd_fetch_logos(args) -> None:
+    from pathlib import Path
+    from valo.export import write_json as wj
+    from valo.features.build import _days
+    conn = connect()
+    init_db(conn)
+    latest = conn.execute("SELECT MAX(date) FROM tier1_matches WHERE status = 'completed'").fetchone()[0]
+    if latest is None:
+        print("no matches yet")
+        return
+    ids = [t[0] for t in wj.active_teams(conn, wj._since(_days(latest), 400))]
+    with_url = conn.execute(f"SELECT COUNT(*) FROM teams WHERE logo_url IS NOT NULL AND team_id IN "
+                            f"({','.join('?' * len(ids))})", ids).fetchone()[0]
+    if with_url == 0:
+        print("no logo addresses in the database yet: run `python -m valo reparse` once first")
+        return
+    logos = wj.logos_dir_for(Path(args.out))
+    print(f"{with_url} of {len(ids)} active teams have a logo address. Looking up each team's dark-mode logo "
+          f"(once per team) and downloading missing ones to {logos}, one request every "
+          f"{config.REQUEST_DELAY_SECONDS:g}s")
+    new, blocked = wj.fetch_logos(conn, wj.night_fetcher(), logos, ids)
+    print(f"{new} new logos" + ("; the image host refused a request, stopped" if blocked else ""))
 
 
 def cmd_lock(args) -> None:
@@ -593,6 +621,13 @@ def cmd_daily(args) -> None:
             if blocked:
                 print("  the site refused a request: stopping the scrape; the rest of the run continues")
                 break
+        latest = conn.execute("SELECT MAX(date) FROM tier1_matches WHERE status = 'completed'").fetchone()[0]
+        if latest:
+            from valo.features.build import _days
+            ids = [t[0] for t in wj.active_teams(conn, wj._since(_days(latest), 400))]
+            new, blocked = wj.fetch_logos(conn, wj.night_fetcher(), wj.logos_dir_for(Path(args.out)), ids)
+            if new or blocked:
+                print(f"  logos: {new} new" + (" (the image host refused a request)" if blocked else ""))
     else:
         print("\n[1/5] scrape: skipped")
 
@@ -626,7 +661,8 @@ def cmd_daily(args) -> None:
         # "mock", never locked or scored) so the site is not empty. They stop once real ones exist.
         mocks = args.mock_upcoming or (args.mock_when_empty if not pending(conn) else 0)
         predictions = wj.predictions_file(conn, pred, mock_upcoming=mocks)
-        results, teams, metrics = wj.results_file(conn), wj.teams_file(conn, pred), wj.metrics_file(conn)
+        results, metrics = wj.results_file(conn), wj.metrics_file(conn)
+        teams = wj.teams_file(conn, pred, logos_dir=wj.logos_dir_for(out))
         counts = {"predictions": len(predictions.predictions), "results": len(results.results),
                   "teams": len(teams.teams), **{f"matches_{k}": v for k, v in wj.split_counts(conn).items()}}
         meta = wj.meta_file(conn, pred, version, sorted(p.stem for p in FROZEN_DIR.glob("*.json")), counts)
@@ -655,8 +691,10 @@ def _publish(out) -> None:
     def git(*a):
         return subprocess.run(["git", "-C", root, *a], capture_output=True, text=True)
 
-    rel = str(out.relative_to(config.ROOT)) if out.is_relative_to(config.ROOT) else str(out)
-    git("add", rel)
+    from valo.export.write_json import logos_dir_for
+    for path in (out, logos_dir_for(out)):
+        if path.exists():
+            git("add", str(path.relative_to(config.ROOT)) if path.is_relative_to(config.ROOT) else str(path))
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("  publish: no data changes to commit")
         return
@@ -739,6 +777,10 @@ def main(argv: list[str] | None = None) -> None:
     ex.add_argument("--mock-upcoming", type=int, default=0, help="add N hypothetical matchups (flagged mock)")
     ex.add_argument("--schema", action="store_true", help="also write JSON Schema files to OUT/schema/")
     ex.set_defaults(fn=cmd_export)
+    fl = sub.add_parser("fetch-logos")
+    fl.add_argument("--out", default=str(config.ROOT / "web" / "public" / "data"),
+                    help="the data folder; logos go in its sibling folder logos/")
+    fl.set_defaults(fn=cmd_fetch_logos)
     lk = sub.add_parser("lock")
     lk.add_argument("--horizon", type=float, default=14, help="lock matches starting within this many days")
     lk.set_defaults(fn=cmd_lock)

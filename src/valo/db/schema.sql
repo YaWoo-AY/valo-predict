@@ -7,7 +7,11 @@ CREATE TABLE IF NOT EXISTS teams (
     team_id      INTEGER PRIMARY KEY,          -- VLR team id
     name         TEXT NOT NULL,
     tag          TEXT,                         -- short tag used in vetoes, e.g. PRX
-    region       TEXT                          -- americas / emea / pacific / china
+    region       TEXT,                         -- americas / emea / pacific / china
+    logo_url     TEXT,                         -- latest logo seen on a match page (owcdn.net)
+    logo_seen    TEXT,                         -- date of the match that logo came from
+    logo_night_url TEXT,                       -- VLR's dark-mode logo, from the team page
+    logo_night_for TEXT                        -- the logo_url it was looked up for (a rebrand triggers a refresh)
 );
 
 -- Renames and rebrands: every known name/tag points at one canonical team_id.

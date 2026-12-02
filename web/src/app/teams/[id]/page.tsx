@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Panel } from "@/components/bits";
+import { PlayerTable } from "@/components/PlayerTable";
 import { RatingHistory } from "@/components/RatingHistory";
+import { TeamLogo } from "@/components/TeamLogo";
 import { getTeams } from "@/lib/data";
 import { pct, REGION_LABEL, shortDate } from "@/lib/format";
 import { preview } from "@/lib/site";
@@ -21,7 +23,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const teams = getTeams().teams;
+  const file = getTeams();
+  const teams = file.teams;
+  const statsSince = file.stats_since;
   const team = teams.find((t) => String(t.team_id) === id);
   if (!team) notFound();
   const names = new Map(teams.map((t) => [t.team_id, t.name]));
@@ -34,9 +38,12 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
       <Panel>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="label">{team.region ? REGION_LABEL[team.region] : "Region unknown"}</p>
-            <h1 className="mt-1 text-3xl font-semibold">{team.name}</h1>
+          <div className="flex items-center gap-4">
+            <TeamLogo logo={team.logo} logoLight={team.logo_light} name={team.name} tag={team.tag} size="lg" />
+            <div>
+              <p className="label">{team.region ? REGION_LABEL[team.region] : "Region unknown"}</p>
+              <h1 className="mt-1 text-3xl font-semibold">{team.name}</h1>
+            </div>
           </div>
           <div className="flex gap-8 text-right">
             <div><p className="label">Rating</p><p className="num text-2xl font-semibold text-a">{team.rating.toFixed(0)}</p></div>
@@ -48,6 +55,17 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
           <p className="mt-4 border-l-2 border-warn/60 pl-3 text-sm text-mute">
             Only {team.maps_played} maps so far: this rating is still mostly the starting guess for a new team.
           </p>
+        )}
+      </Panel>
+
+      <Panel>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="label">Players</h2>
+          {statsSince && <span className="text-xs text-faint">Tier 1 maps since {shortDate(statsSince)}</span>}
+        </div>
+        <PlayerTable players={team.players ?? []} />
+        {(team.players?.length ?? 0) === 0 && team.roster.length > 0 && (
+          <p className="mt-2 text-sm text-mute">Last known lineup: {team.roster.map((p) => p.handle).join(", ")}</p>
         )}
       </Panel>
 
@@ -81,13 +99,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
         </Panel>
 
         <Panel>
-          <h2 className="label mb-4">Last known lineup</h2>
-          <ul className="flex flex-wrap gap-2">
-            {team.roster.map((p) => (
-              <li key={p.player_id} className="border border-line px-3 py-1.5 text-sm">{p.handle}</li>
-            ))}
-          </ul>
-          <h2 className="label mb-3 mt-6">Recent series</h2>
+          <h2 className="label mb-3">Recent series</h2>
           <ul className="space-y-2 text-sm">
             {team.recent_form.map((f) => (
               <li key={f.match_id} className="flex items-center justify-between gap-3 border-t border-line pt-2">

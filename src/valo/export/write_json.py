@@ -5,6 +5,7 @@ atomically (temp file, then rename), so the site never reads a half-written file
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -21,6 +22,8 @@ from valo.predict import Predictor
 from valo.ratings.elo import EloModel
 
 RELIABLE_MAPS = 40
+STATS_DAYS = 180          # player stats window, counted back from the latest data
+LOGO_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".svg")
 
 
 def _now() -> str:
@@ -150,21 +153,143 @@ def rating_histories(pred: Predictor, conn: sqlite3.Connection) -> dict[int, lis
             for t, pts in month_end.items()}
 
 
-def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400) -> S.TeamsFile:
-    st, cfg = pred.state, pred.builder.cfg
-    cutoff = pred.data_cutoff or _now()
-    day = _days(cutoff)
-    since = time.strftime("%Y-%m-%d", time.gmtime((day - active_days) * 86400))
-    teams = conn.execute(
+def _since(day: int, days: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime((day - days) * 86400))
+
+
+def active_teams(conn: sqlite3.Connection, since: str) -> list[tuple]:
+    """Teams with a completed tier 1 match on or after `since`: (team_id, name, tag, region, last date)."""
+    return conn.execute(
         """SELECT t.team_id, t.name, t.tag, t.region, MAX(m.date) FROM teams t
            JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) AND m.status = 'completed'
            GROUP BY t.team_id HAVING MAX(m.date) >= ?""", (since,)).fetchall()
+
+
+# ---- logos ------------------------------------------------------------------------------------------
+def logos_dir_for(data_dir: Path) -> Path:
+    """Logos live next to the data folder: web/public/data -> web/public/logos."""
+    return Path(data_dir).parent / "logos"
+
+
+def logo_filename(team_id: int, url: str) -> str:
+    """Includes a hash of the source URL, so a rebrand gets a new file (and browsers don't cache the old one)."""
+    ext = Path(url.split("?")[0]).suffix.lower()
+    return f"{team_id}-{hashlib.sha1(url.encode()).hexdigest()[:8]}{ext if ext in LOGO_EXTS else '.png'}"
+
+
+def night_fetcher():
+    """A fetcher that browses VLR with its night mode on, so team pages carry the dark-mode logos."""
+    from valo import config
+    from valo.scrape.fetch import Fetcher
+    return Fetcher(cache_dir=config.NIGHT_HTML_DIR, cookies=config.VLR_NIGHT_COOKIES)
+
+
+def fetch_logos(conn: sqlite3.Connection, fetcher, logos_dir: Path, team_ids, night: bool = True) -> tuple[int, bool]:
+    """Download missing logos for these teams; remove a team's older logo files. Returns (new, blocked).
+
+    Each team gets its normal logo (for the site's light theme) and, with `night`, VLR's dark-mode logo
+    (for the dark theme), found by reading the team's page once with VLR's night mode on (see
+    night_fetcher). The page is read again only when the team's normal logo changes, i.e. after a rebrand."""
+    from valo.scrape.fetch import BlockedError
+    from valo.scrape.vlr import parse_team_logo, team_url
+    logos_dir = Path(logos_dir)
+    team_ids = list(team_ids)
+    if not team_ids:
+        return 0, False
+    new = 0
+    rows = conn.execute(
+        f"SELECT team_id, logo_url, logo_night_url, logo_night_for FROM teams WHERE logo_url IS NOT NULL "
+        f"AND team_id IN ({','.join('?' * len(team_ids))})", team_ids).fetchall()
+    for team_id, url, night_url, night_for in rows:
+        try:
+            if night and night_for != url:
+                html = fetcher.get(team_url(team_id), refresh=night_for is not None)
+                night_url = parse_team_logo(html)
+                with conn:
+                    conn.execute("UPDATE teams SET logo_night_url = ?, logo_night_for = ? WHERE team_id = ?",
+                                 (night_url, url, team_id))
+            # Both versions: the normal one for the light theme, the night one for the dark theme.
+            keep = {logo_filename(team_id, u) for u in {url, night_url} if u}
+            for u in {url, night_url}:
+                if u and not (logos_dir / logo_filename(team_id, u)).exists():
+                    fetcher.download(u, logos_dir / logo_filename(team_id, u))
+                    new += 1
+        except BlockedError:
+            return new, True
+        except Exception as exc:          # one broken page or image must not stop the run
+            print(f"  logo for team {team_id} failed: {exc}")
+            continue
+        for old in logos_dir.glob(f"{team_id}-*"):
+            if old.name not in keep:
+                old.unlink()
+    return new, False
+
+
+def _logo_path(logos_dir: Path | None, team_id: int, url: str | None) -> str | None:
+    if logos_dir is None or not url:
+        return None
+    name = logo_filename(team_id, url)
+    return f"logos/{name}" if (Path(logos_dir) / name).exists() else None
+
+
+# ---- player stats -----------------------------------------------------------------------------------
+def player_stats(conn: sqlite3.Connection, since: str, rosters: dict[int, set[int]]) -> dict[int, list[S.PlayerStats]]:
+    """Per team: every player's tier 1 stats for that team since `since`, best rating first.
+    Players outside the last known lineup are kept only with at least 3 maps (regular subs)."""
+    handles = dict(conn.execute("SELECT player_id, handle FROM players"))
+    agents: dict[tuple[int, int], list[str]] = defaultdict(list)
+    for player, team, agent, _ in conn.execute(
+            """SELECT s.player_id, s.team_id, s.agent, COUNT(*) AS n FROM player_map_stats s
+               JOIN maps mp ON mp.map_id = s.map_id JOIN tier1_matches m ON m.match_id = mp.match_id
+               WHERE m.status = 'completed' AND m.date >= ? AND s.rating IS NOT NULL AND s.agent IS NOT NULL
+               GROUP BY s.player_id, s.team_id, s.agent ORDER BY n DESC, s.agent""", (since,)):
+        if len(agents[(player, team)]) < 3:
+            agents[(player, team)].append(agent)
+    out: dict[int, list[S.PlayerStats]] = defaultdict(list)
+    for (player, team, n, rating, acs, k, d, a, kast, adr, hs, fk, fd) in conn.execute(
+            """SELECT s.player_id, s.team_id, COUNT(*), AVG(s.rating), AVG(s.acs),
+                      SUM(s.kills), SUM(s.deaths), SUM(s.assists), AVG(s.kast), AVG(s.adr), AVG(s.hs_pct),
+                      SUM(s.first_kills), SUM(s.first_deaths)
+               FROM player_map_stats s
+               JOIN maps mp ON mp.map_id = s.map_id JOIN tier1_matches m ON m.match_id = mp.match_id
+               WHERE m.status = 'completed' AND m.date >= ? AND s.rating IS NOT NULL
+               GROUP BY s.player_id, s.team_id""", (since,)):
+        in_roster = player in rosters.get(team, set())
+        if not in_roster and n < 3:
+            continue
+        r1 = lambda x: None if x is None else round(x, 1)
+        out[team].append(S.PlayerStats(
+            player_id=player, handle=handles.get(player, str(player)), in_roster=in_roster, maps=n,
+            rating=round(rating, 2), acs=round(acs or 0, 1), kills=k or 0, deaths=d or 0, assists=a or 0,
+            kd=round((k or 0) / d, 2) if d else float(k or 0), kast=r1(kast), adr=r1(adr), hs_pct=r1(hs),
+            first_kills=fk or 0, first_deaths=fd or 0, agents=agents.get((player, team), [])))
+    for rows in out.values():
+        rows.sort(key=lambda p: (not p.in_roster, -p.rating))
+    return out
+
+
+# ---- teams.json -------------------------------------------------------------------------------------
+def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400,
+               logos_dir: Path | None = None, stats_days: int = STATS_DAYS) -> S.TeamsFile:
+    st, cfg = pred.state, pred.builder.cfg
+    cutoff = pred.data_cutoff or _now()
+    day = _days(cutoff)
+    teams = active_teams(conn, _since(day, active_days))
     histories = rating_histories(pred, conn)
     handles = dict(conn.execute("SELECT player_id, handle FROM players"))
+    # Dark theme: VLR's dark-mode logo when there is one (see fetch_logos); light theme: the normal logo.
+    logo_urls = {t: (night or day, day) for t, day, night in
+                 conn.execute("SELECT team_id, logo_url, logo_night_url FROM teams")}
     ratings = {t[0]: st.elo.rating.get(t[0], 1500.0) for t in teams}
     rank = {t: i + 1 for i, t in enumerate(sorted(ratings, key=lambda t: -ratings[t]))}
+    stats_since = _since(day, stats_days)
+    rosters = {t[0]: set(st.last_lineup.get(t[0], [])) for t in teams}
+    stats = player_stats(conn, stats_since, rosters)
     out = []
     for team_id, name, tag, region, last in teams:
+        night_url, day_url = logo_urls.get(team_id, (None, None))
+        logo = _logo_path(logos_dir, team_id, night_url)
+        logo_light = _logo_path(logos_dir, team_id, day_url)
         overall = st.team_all[team_id].rate(day, cfg.half_life, 0.5, cfg.map_prior_strength)
         pool = [S.MapStrength(map=mp, maps_played=round(st.team_map[(team_id, mp)].count(day, cfg.half_life), 2),
                               win_rate=round(st.team_map[(team_id, mp)].rate(day, cfg.half_life, overall,
@@ -182,10 +307,12 @@ def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400
             team_id=team_id, name=name, tag=tag, region=region, rating=round(ratings[team_id], 1),
             rating_rank=rank[team_id], maps_played=played, reliable=played >= RELIABLE_MAPS, last_played=last,
             rating_history=histories.get(team_id, []), map_pool=pool,
-            roster=[S.Player(player_id=p, handle=handles.get(p, str(p))) for p in sorted(st.last_lineup.get(team_id, []))],
-            recent_form=form))
+            roster=[S.Player(player_id=p, handle=handles.get(p, str(p))) for p in sorted(rosters[team_id])],
+            recent_form=form, logo=logo,
+            logo_light=logo_light,
+            players=stats.get(team_id, [])))
     out.sort(key=lambda t: t.rating_rank)
-    return S.TeamsFile(generated_at=_now(), teams=out)
+    return S.TeamsFile(generated_at=_now(), stats_since=stats_since, teams=out)
 
 
 # ---- metrics.json ---------------------------------------------------------------------------------

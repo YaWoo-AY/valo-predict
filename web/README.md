@@ -12,7 +12,7 @@ python -m valo export --schema             # + JSON Schema files in web/public/d
 | --- | --- | --- |
 | `predictions.json` | Upcoming series: pre-veto odds, score distribution, chance each map is played, map odds by picker, top 3 reasons | Upcoming page, match detail, series simulator |
 | `results.json` | Every past prediction with the actual result and the Elo comparison | Track record page |
-| `teams.json` | Rating, rank, monthly rating history, map pool strength, last lineup, last 10 series | Team pages |
+| `teams.json` | Rating, rank, monthly rating history, map pool strength, last lineup, last 10 series, logo path, player stats (last 180 days) | Teams, team pages, Players |
 | `metrics.json` | Log loss by period, monthly and 3-month rolling log loss vs Elo, calibration, record when model and Elo disagree | Track record charts |
 | `meta.json` | Model version, frozen versions, data cutoff, counts, notes | Footer, "about the model" |
 

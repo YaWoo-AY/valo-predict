@@ -24,6 +24,10 @@ def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
 MIGRATIONS = [
     ("matches", "header_notes", "TEXT"),
     ("maps", "stats_complete", "INTEGER NOT NULL DEFAULT 1"),
+    ("teams", "logo_url", "TEXT"),
+    ("teams", "logo_seen", "TEXT"),
+    ("teams", "logo_night_url", "TEXT"),
+    ("teams", "logo_night_for", "TEXT"),
 ]
 
 

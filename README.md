@@ -15,7 +15,11 @@ every possible map veto, and publishes locked predictions to a static site with 
 - **Series simulator**: set the veto yourself or drag any map's odds and watch the series swing.
 - **Track record**: every prediction scored against what happened, next to an Elo baseline.
   Predictions are locked before each match in an append-only table and can't be edited afterwards.
-- **Team pages**: rating history, recent form, map pool and last known lineup.
+- **Team pages**: logo, rating history, recent form, map pool and player stats.
+- **Light and dark themes**: follows the device setting, with a switch in the header; team logos use
+  VLR's normal versions on the light theme and VLR's dark-mode versions on the dark one.
+- **Players**: a sortable leaderboard of every current pro (rating, ACS, K/D, KAST, ADR, first kills),
+  filterable by region.
 
 ### Results
 
@@ -236,6 +240,7 @@ pytest
 | `reparse` | Re-parses every cached page into the database, with no network (use after a parser fix). Only events with `include=1` are kept |
 | `save-fixture MATCH_ID` | Copies a match page into `tests/fixtures/real/` for the real-page tests |
 | `report [--category C]` | Row counts, coverage by year and region, and warnings grouped by category |
+| `fetch-logos` | Downloads missing team logos into `web/public/logos/`: VLR's normal and dark-mode versions, for the light and dark themes (the daily job does this too) |
 | `purge-event EVENT_ID` | Deletes one event and its matches from the database; cached pages are kept |
 
 ## How scraping stays polite

@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   basePath: process.env.BASE_PATH || undefined,
   images: { unoptimized: true },
   trailingSlash: true,
+  // Exposed to browser code too (client components build image paths with it).
+  env: { NEXT_PUBLIC_BASE_PATH: process.env.BASE_PATH || "" },
 };
 
 export default nextConfig;

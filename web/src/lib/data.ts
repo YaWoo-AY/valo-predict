@@ -28,6 +28,14 @@ export const getTeams = () => load<TeamsFile>("teams.json");
 export const getMetrics = () => load<MetricsFile>("metrics.json");
 export const getMeta = () => load<Meta>("meta.json");
 
+export type Logo = { logo: string | null; logoLight: string | null };
+
+/** Logos for each team id: `logo` for the dark theme, `logoLight` for the light theme (null: no file). */
+export function logoMap(): Record<number, Logo> {
+  return Object.fromEntries(getTeams().teams.map((t) => [
+    t.team_id, { logo: t.logo ?? null, logoLight: t.logo_light ?? null }]));
+}
+
 /** Stable URL key for a prediction: the VLR match id, or mock-N for hypothetical matchups. */
 export function predictionKey(p: Prediction, index: number): string {
   return p.match_id !== null ? String(p.match_id) : `mock-${index}`;

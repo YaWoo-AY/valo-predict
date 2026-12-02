@@ -76,3 +76,17 @@ def parse_team_match_list(html: str) -> list[dict]:
         d = TEAM_ROW_DATE.search(a.get_text(" ", strip=True))
         out.append({"match_id": match_id, "date": f"{d.group(1)}-{d.group(2)}-{d.group(3)}" if d else None})
     return out
+
+
+# ---- team page ---------------------------------------------------------------------------------
+def team_url(team_id: int) -> str:
+    return f"{VLR_BASE}/team/{team_id}/"
+
+
+def parse_team_logo(html: str) -> str | None:
+    """The logo in a team page's header, as an absolute URL. None for VLR's placeholder."""
+    img = BeautifulSoup(html, "lxml").select_one(".team-header-logo img")
+    src = (img.get("src") or "").strip() if img else ""
+    if src.startswith("//"):
+        src = "https:" + src
+    return src if src.startswith("https://") and "owcdn.net" in src else None

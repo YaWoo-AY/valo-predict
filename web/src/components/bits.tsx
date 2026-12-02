@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Prediction, Reason } from "@/lib/types";
 import { REGION_LABEL, teamLabel } from "@/lib/format";
+import { TeamLogo } from "./TeamLogo";
 
 export function MockBadge() {
   return (
@@ -15,16 +16,22 @@ export function Panel({ children, className = "" }: { children: React.ReactNode;
 }
 
 /** Team name; links to the team page when one exists (a brand-new team may not have one yet). */
-export function TeamName({ team, side, linkable = false }: { team: Prediction["team_a"]; side: "a" | "b"; linkable?: boolean }) {
+export function TeamName({ team, side, linkable = false, logo }: {
+  team: Prediction["team_a"]; side: "a" | "b"; linkable?: boolean; logo?: { logo: string | null; logoLight: string | null };
+}) {
   const cls = `text-lg font-semibold ${side === "a" ? "text-a" : "text-b"}`;
   return (
-    <div className={side === "b" ? "text-right" : ""}>
-      {linkable ? (
-        <Link href={`/teams/${team.team_id}/`} className={`${cls} hover:underline`}>{team.name}</Link>
-      ) : (
-        <div className={cls}>{team.name}</div>
-      )}
-      <div className="label">{team.region ? REGION_LABEL[team.region] : "International"}</div>
+    <div className={`flex items-center gap-3 ${side === "b" ? "flex-row-reverse text-right" : ""}`}>
+      <span className="hidden sm:inline-flex"><TeamLogo {...logo} name={team.name} tag={team.tag} size="lg" /></span>
+      <span className="inline-flex sm:hidden"><TeamLogo {...logo} name={team.name} tag={team.tag} size="md" /></span>
+      <div>
+        {linkable ? (
+          <Link href={`/teams/${team.team_id}/`} className={`${cls} hover:underline`}>{team.name}</Link>
+        ) : (
+          <div className={cls}>{team.name}</div>
+        )}
+        <div className="label">{team.region ? REGION_LABEL[team.region] : "International"}</div>
+      </div>
     </div>
   );
 }

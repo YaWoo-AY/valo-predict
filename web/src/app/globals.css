@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `light:` utilities apply in the light theme (html[data-theme="light"]), e.g. light:hidden. */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
 /* Design tokens: a dark, tactical look. Team A is always mint, team B always coral. */
 @theme {
   --color-bg: #0a0c0f;
@@ -17,10 +20,29 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
+/* Light theme: the same tokens, retuned. Mint and coral are darkened so text in them stays readable
+   on white. The theme is set on <html> before first paint (see layout.tsx). */
+:root[data-theme="light"] {
+  --color-bg: #f3f5f7;
+  --color-panel: #ffffff;
+  --color-panel-2: #eef1f4;
+  --color-line: #dce1e6;
+  --color-ink: #11161c;
+  --color-mute: #56616d;
+  --color-faint: #8a949f;
+  --color-a: #0b9a74;
+  --color-b: #dc3249;
+  --color-warn: #a86a00;
+}
+
 html {
   background: var(--color-bg);
   color: var(--color-ink);
   color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {

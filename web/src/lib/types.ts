@@ -99,11 +99,38 @@ export interface Team {
   map_pool: { map: string; maps_played: number; win_rate: number }[];
   roster: { player_id: number; handle: string }[];
   recent_form: { match_id: number; date: string; opponent_id: number; won: boolean; score: string }[];
+  /** Logo path relative to the site root, e.g. "logos/2359-1a2b3c4d.png" (schema 1.2+). */
+  logo?: string | null;
+  /** Logo for the light theme, VLR's normal version (schema 1.3+). `logo` is the dark-theme one. */
+  logo_light?: string | null;
+  /** Player stats for this team over the stats window, lineup first, best rating first (schema 1.2+). */
+  players?: PlayerStats[];
+}
+
+export interface PlayerStats {
+  player_id: number;
+  handle: string;
+  in_roster: boolean;
+  maps: number;
+  rating: number;
+  acs: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  kd: number;
+  kast: number | null;
+  adr: number | null;
+  hs_pct: number | null;
+  first_kills: number;
+  first_deaths: number;
+  agents: string[];
 }
 
 export interface TeamsFile {
   schema_version: string;
   generated_at: string;
+  /** Start of the player stats window (schema 1.2+). */
+  stats_since?: string | null;
   teams: Team[];
 }
 

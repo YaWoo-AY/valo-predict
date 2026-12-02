@@ -79,6 +79,8 @@ class MatchRecord:
     team_b_id: int | None = None
     team_b_name: str | None = None
     team_b_tag: str | None = None
+    team_a_logo: str | None = None   # absolute image URL, None for VLR's placeholder
+    team_b_logo: str | None = None
     best_of: int | None = None
     score_a: int | None = None
     score_b: int | None = None
@@ -93,6 +95,15 @@ class MatchRecord:
 
 
 # ---------------------------------------------------------------------------
+def _logo_url(link: Tag) -> str | None:
+    """A team's logo from its header link. VLR's generic placeholder (local /img/...) is skipped."""
+    img = link.find("img")
+    src = (img.get("src") or "").strip() if img else ""
+    if src.startswith("//"):
+        src = "https:" + src
+    return src if src.startswith("https://") and "owcdn.net" in src else None
+
+
 def _text(node: Tag | None) -> str | None:
     return " ".join(node.get_text(" ", strip=True).split()) if node else None
 
@@ -132,6 +143,7 @@ def _parse_header(soup: BeautifulSoup, rec: MatchRecord) -> None:
             m = TEAM_HREF.search(link.get("href", ""))
             setattr(rec, f"team_{side}_id", int(m.group(1)) if m else None)
             setattr(rec, f"team_{side}_name", _text(link.select_one(".wf-title-med")))
+            setattr(rec, f"team_{side}_logo", _logo_url(link))
     else:
         rec.warnings.append(f"header: expected 2 team links, found {len(links)}")
 

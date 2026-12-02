@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 
 from valo.evaluate import map_backtest as mb
+from valo.export import schemas as S
 from valo.export import write_json as wj
 from valo.live import lock_upcoming, pending, settled, to_be_locked
 from valo.predict import Predictor
@@ -87,7 +88,7 @@ def test_live_results_and_metrics_in_export(exported_db, pred, tmp_path):
     metrics = json.loads((tmp_path / "metrics.json").read_text())
     assert [p["match_id"] for p in preds] == [903]
     assert results[0]["source"] == "live" and results[0]["match_id"] == 900 and results[0]["period"] == "live"
-    assert metrics["schema_version"] == "1.1"
+    assert metrics["schema_version"] == S.SCHEMA_VERSION
     assert metrics["live"]["n"] == 1 and metrics["live"]["pending"] == 1 and metrics["live"]["since"] == NOW
     assert "\n" not in (tmp_path / "results.json").read_text()           # compact JSON
 

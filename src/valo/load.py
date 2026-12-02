@@ -23,6 +23,18 @@ def _upsert_team(conn: sqlite3.Connection, team_id: int | None, name: str | None
         conn.execute("INSERT OR IGNORE INTO team_aliases (alias, team_id) VALUES (?, ?)", (alias, team_id))
 
 
+def _update_logo(conn: sqlite3.Connection, team_id: int | None, url: str | None, date: str | None) -> None:
+    """Keep the logo from the team's most recent match, so a rebrand replaces the old logo."""
+    if team_id is None or not url:
+        return
+    seen = date or ""
+    conn.execute(
+        """UPDATE teams SET logo_url = ?, logo_seen = ?
+           WHERE team_id = ? AND (logo_seen IS NULL OR logo_seen <= ?)""",
+        (url, seen, team_id, seen),
+    )
+
+
 def load_match(conn: sqlite3.Connection, rec: MatchRecord, event_tier: int | None = None,
                event_region: str | None = None) -> None:
     side_to_team = {"a": rec.team_a_id, "b": rec.team_b_id, None: None}
@@ -45,6 +57,8 @@ def load_match(conn: sqlite3.Connection, rec: MatchRecord, event_tier: int | Non
             )
         _upsert_team(conn, rec.team_a_id, rec.team_a_name, rec.team_a_tag)
         _upsert_team(conn, rec.team_b_id, rec.team_b_name, rec.team_b_tag)
+        _update_logo(conn, rec.team_a_id, rec.team_a_logo, rec.date)
+        _update_logo(conn, rec.team_b_id, rec.team_b_logo, rec.date)
 
         winner = None
         if rec.score_a is not None and rec.score_b is not None and rec.score_a != rec.score_b:

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { MockBadge, Panel } from "@/components/bits";
 import { WinBar } from "@/components/WinBar";
-import { getMetrics, predictionsWithKeys } from "@/lib/data";
+import { getMetrics, logoMap, predictionsWithKeys } from "@/lib/data";
+import { TeamLogo } from "@/components/TeamLogo";
 import { dateTime, pct, teamLabel } from "@/lib/format";
 
 export default function UpcomingPage() {
@@ -9,6 +10,7 @@ export default function UpcomingPage() {
   const metrics = getMetrics();
   const valid = metrics.periods.find((p) => p.period === "valid");
   const hasMock = items.some((i) => i.prediction.mock);
+  const logos = logoMap();
 
   return (
     <div className="space-y-8">
@@ -45,10 +47,16 @@ export default function UpcomingPage() {
                     <span className="label">{p.event ?? "VCT"} · Bo{p.best_of}</span>
                     {p.mock ? <MockBadge /> : <span className="label">{dateTime(p.date)}</span>}
                   </div>
-                  <div className="mt-4 flex items-end justify-between gap-4">
-                    <span className="text-lg font-semibold text-a">{p.team_a.name}</span>
-                    <span className="label pb-1">vs</span>
-                    <span className="text-right text-lg font-semibold text-b">{p.team_b.name}</span>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <TeamLogo {...logos[p.team_a.team_id]} name={p.team_a.name} tag={p.team_a.tag} />
+                      <span className="truncate text-lg font-semibold text-a">{p.team_a.name}</span>
+                    </span>
+                    <span className="label">vs</span>
+                    <span className="flex min-w-0 flex-row-reverse items-center gap-2.5">
+                      <TeamLogo {...logos[p.team_b.team_id]} name={p.team_b.name} tag={p.team_b.tag} />
+                      <span className="truncate text-right text-lg font-semibold text-b">{p.team_b.name}</span>
+                    </span>
                   </div>
                   <div className="mt-3">
                     <WinBar pA={p.p_a_win} labelA={p.team_a.name} labelB={p.team_b.name} />

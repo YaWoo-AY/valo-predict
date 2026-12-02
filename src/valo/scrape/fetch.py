@@ -34,11 +34,14 @@ class Fetcher:
         delay: float = config.REQUEST_DELAY_SECONDS,
         session: requests.Session | None = None,
         check_robots: bool = True,
+        cookies: dict[str, str] | None = None,
     ) -> None:
         self.cache_dir = Path(cache_dir)
         self.delay = delay
         self.session = session or requests.Session()
         self.session.headers.update({"User-Agent": config.USER_AGENT})
+        if cookies:
+            self.session.headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
         self.check_robots = check_robots
         self._robots: dict[str, urllib.robotparser.RobotFileParser] = {}
         self._last_request = 0.0
@@ -82,9 +85,27 @@ class Fetcher:
             hit = self.cached(url)
             if hit is not None:
                 return hit
+        resp = self._request(url)
+        path = self.cache_path(url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(resp.text, encoding="utf-8")
+        return resp.text
+
+    def download(self, url: str, dest: Path) -> Path:
+        """Save a binary file (e.g. a team logo) to `dest`, unless it is already there."""
+        dest = Path(dest)
+        if dest.exists():
+            return dest
+        resp = self._request(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_suffix(dest.suffix + ".part")
+        tmp.write_bytes(resp.content)
+        tmp.replace(dest)
+        return dest
+
+    def _request(self, url: str) -> requests.Response:
         if not self._allowed(url):
             raise BlockedError(f"robots.txt disallows {url}")
-
         for attempt in range(1, config.MAX_RETRIES + 1):
             self._wait()
             try:
@@ -103,8 +124,5 @@ class Fetcher:
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
-            path = self.cache_path(url)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(resp.text, encoding="utf-8")
-            return resp.text
+            return resp
         raise RuntimeError(f"giving up on {url} after {config.MAX_RETRIES} attempts")

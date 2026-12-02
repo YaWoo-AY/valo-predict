@@ -1,8 +1,11 @@
 // Site address and shared link-preview (Open Graph / Twitter) metadata. Evaluated at build time.
 import type { Metadata } from "next";
 
-/** "/valo-predict" on GitHub Pages (set by the workflow), "" locally. */
-export const BASE_PATH = process.env.BASE_PATH ?? "";
+/** "/valo-predict" on GitHub Pages (set by the workflow), "" locally. Works in browser code too. */
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? process.env.BASE_PATH ?? "";
+
+/** URL of a file in public/, e.g. asset("logos/1.png") -> "/valo-predict/logos/1.png". */
+export const asset = (p: string) => `${BASE_PATH}/${p.replace(/^\//, "")}`;
 /** Absolute address of the site's root, e.g. https://yawoo-ay.github.io/valo-predict */
 export const SITE_URL = (process.env.SITE_URL ?? "https://yawoo-ay.github.io") + BASE_PATH;
 

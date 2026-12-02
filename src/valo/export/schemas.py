@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.1"   # 1.1: optional MetricsFile.live (live track record)
+SCHEMA_VERSION = "1.3"   # 1.1: MetricsFile.live; 1.2: Team.logo, Team.players; 1.3: Team.logo_light
 
 Prob = float  # documented range 0..1; checked by validators below
 Region = Literal["americas", "emea", "pacific", "china"]
@@ -128,6 +128,25 @@ class Player(_Base):
     handle: str
 
 
+class PlayerStats(_Base):
+    player_id: int
+    handle: str
+    in_roster: bool = Field(description="In the team's last known lineup")
+    maps: int = Field(ge=0, description="Tier 1 maps played for this team in the stats window")
+    rating: float = Field(description="Average VLR rating 2.0 per map")
+    acs: float = Field(description="Average combat score")
+    kills: int
+    deaths: int
+    assists: int
+    kd: float = Field(description="Kills / deaths over the window")
+    kast: float | None = Field(description="Average KAST, percent")
+    adr: float | None = Field(description="Average damage per round")
+    hs_pct: float | None = Field(description="Average headshot percentage")
+    first_kills: int
+    first_deaths: int
+    agents: list[str] = Field(description="Most played agents, most played first (up to 3)")
+
+
 class FormEntry(_Base):
     match_id: int
     date: str
@@ -150,10 +169,16 @@ class Team(_Base):
     map_pool: list[MapStrength]
     roster: list[Player] = Field(description="Last known lineup")
     recent_form: list[FormEntry] = Field(description="Last 10 series, newest first")
+    logo: str | None = Field(default=None, description="Logo for the dark theme (VLR's dark-mode version when there "
+                                                       "is one), path relative to the site root, e.g. logos/2359-1a2b3c4d.png")
+    logo_light: str | None = Field(default=None, description="Logo for the light theme (VLR's normal version)")
+    players: list[PlayerStats] = Field(default_factory=list,
+                                       description="Player stats for this team over the stats window, best rating first")
 
 
 class TeamsFile(_Base):
     schema_version: str = SCHEMA_VERSION
+    stats_since: str | None = Field(default=None, description="Start date of the player stats window")
     generated_at: str
     teams: list[Team]
 
