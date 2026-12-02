@@ -1,6 +1,48 @@
 # valo-predict
 
-Predicts pro Valorant results map by map, simulates each series, and tracks its own accuracy.
+**Pro Valorant match odds, map by map.** A prediction system for VCT matches: it scrapes every
+partnered-league and international match since 2023, rates teams, predicts each map, simulates
+every possible map veto, and publishes locked predictions to a static site with a public track record.
+
+**Live site:** https://yawoo-ay.github.io/valo-predict/
+
+![valo-predict](web/public/og.png)
+
+### What it does
+
+- **Upcoming matches**: series win chances before the veto, the most likely score, the maps most
+  likely to be played and the main reasons behind each pick.
+- **Series simulator**: set the veto yourself or drag any map's odds and watch the series swing.
+- **Track record**: every prediction scored against what happened, next to an Elo baseline.
+  Predictions are locked before each match in an append-only table and can't be edited afterwards.
+- **Team pages**: rating history, recent form, map pool and last known lineup.
+
+### Results
+
+Walk-forward backtest: every prediction uses only matches played before it.
+
+| Period | Series log loss (lower is better) | Elo baseline | Series winner right |
+|---|---|---|---|
+| Jan–Jun 2025 (validation) | **0.640** | 0.647 | 61% of 296 |
+| Jul 2025 – 2026 (test) | **0.653** | 0.663 | 63% of 824 |
+
+A coin flip scores 0.693. The real test is the 2027 season: those matches are never used for
+development, and predictions for them are published before they're played.
+
+### How it's built
+
+| Part | Stack |
+|---|---|
+| Data | Python scraper for VLR.gg (cached, rate-limited, stops on a block), HTML parser, SQLite with migrations |
+| Models | Map-level Elo; logistic-regression map model on point-in-time features (scikit-learn); veto model from each team's pick/ban habits; exact series odds over every possible veto |
+| Evaluation | Walk-forward monthly refits, frozen model versions, an untouched holdout season, ablations; [what didn't work](#v4-search-dec-2026-no-change-v3-stays) is documented too |
+| Site | Next.js static export, TypeScript, Tailwind CSS, D3 charts, Framer Motion; JSON contract validated with pydantic |
+| Automation | Scheduled job scrapes, locks predictions, exports JSON and pushes; GitHub Actions builds and deploys to Pages |
+| Internal tool | Streamlit dashboard for calibration, misses and ratings |
+
+84 Python tests plus TypeScript tests for the series maths.
+
+## Developer guide
 
 - **Phase 1, data foundation:** a polite VLR.gg scraper, a parser and a SQLite database.
 - **Phase 2, Elo baseline:** map-level Elo, a walk-forward backtest, and an internal Streamlit app.

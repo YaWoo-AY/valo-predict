@@ -1,7 +1,9 @@
 import { predictionsWithKeys } from "@/lib/data";
 import { SimulatorClient } from "./SimulatorClient";
+import { preview } from "@/lib/site";
 
-export const metadata = { title: "Series simulator · valo-predict" };
+export const metadata = preview("Series simulator · valo-predict",
+  "Run the map veto yourself and see how a pro Valorant series swings.", "/simulator/");
 
 export default function SimulatorPage() {
   return (

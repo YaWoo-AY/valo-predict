@@ -1,14 +1,27 @@
 import { scaleBand, scaleLinear } from "d3";
 import { pct } from "@/lib/format";
 
-/** Series score distribution, team A's wins on the left (mint), team B's on the right (coral). */
-export function ScoreBars({ scores, labelA, labelB, compact = false }: {
+type Props = {
   scores: { score: string; p: number }[];
   labelA: string;
   labelB: string;
   /** For narrow panels: a smaller drawing area, so the text renders larger relative to it. */
   compact?: boolean;
-}) {
+};
+
+/** Series score distribution, team A's wins on the left (mint), team B's on the right (coral).
+ *  Phones always get the compact drawing, so the labels stay readable. */
+export function ScoreBars({ compact = false, ...props }: Props) {
+  if (compact) return <Bars {...props} compact />;
+  return (
+    <>
+      <div className="hidden sm:block"><Bars {...props} /></div>
+      <div className="sm:hidden"><Bars {...props} compact /></div>
+    </>
+  );
+}
+
+function Bars({ scores, labelA, labelB, compact = false }: Props) {
   const W = compact ? 380 : 560, H = compact ? 170 : 190, top = 24, bottom = 40;
   const x = scaleBand<string>().domain(scores.map((s) => s.score)).range([0, W]).padding(0.28);
   // Scale to the data (with headroom for the labels) so six ~17% bars in a Bo5 are still readable.

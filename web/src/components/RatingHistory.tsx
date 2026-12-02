@@ -1,9 +1,21 @@
 import { area, extent, line, scaleLinear, scaleUtc } from "d3";
 
-/** Month-end Elo rating over time, with the 1500 starting level as a reference line. */
-export function RatingHistory({ points }: { points: { date: string; rating: number }[] }) {
+type Points = { date: string; rating: number }[];
+
+/** Month-end Elo rating over time, with the 1500 starting level as a reference line.
+ *  Drawn twice: a wide version, and a narrow one for phones so the labels stay readable. */
+export function RatingHistory({ points }: { points: Points }) {
   if (points.length < 2) return <p className="text-sm text-mute">Not enough history yet.</p>;
-  const W = 720, H = 220, L = 44, R = 12, T = 12, B = 26;
+  return (
+    <>
+      <div className="hidden sm:block"><Chart points={points} W={720} H={220} xTicks={6} /></div>
+      <div className="sm:hidden"><Chart points={points} W={340} H={190} xTicks={3} /></div>
+    </>
+  );
+}
+
+function Chart({ points, W, H, xTicks }: { points: Points; W: number; H: number; xTicks: number }) {
+  const L = 44, R = 12, T = 12, B = 26;
   const data = points.map((p) => ({ d: new Date(p.date), r: p.rating }));
   // UTC throughout: dates in the data are UTC, and local-time ticks drift across a day boundary.
   const x = scaleUtc().domain(extent(data, (p) => p.d) as [Date, Date]).range([L, W - R]);
@@ -24,9 +36,9 @@ export function RatingHistory({ points }: { points: { date: string; rating: numb
       <path d={fill} className="fill-a" opacity={0.08} />
       <path d={path} fill="none" className="stroke-a" strokeWidth={2.5} />
       <circle cx={x(last.d)} cy={y(last.r)} r={4} className="fill-a" />
-      {x.ticks(6).map((t) => (
+      {x.ticks(xTicks).map((t) => (
         <text key={t.toISOString()} x={x(t)} y={H - 6} textAnchor="middle" fontSize={11} className="fill-faint num">
-          {x.tickFormat(6)(t)}
+          {x.tickFormat(xTicks)(t)}
         </text>
       ))}
     </svg>

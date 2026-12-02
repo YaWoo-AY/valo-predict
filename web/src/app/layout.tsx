@@ -1,42 +1,31 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { NavLinks } from "@/components/NavLinks";
 import { getMeta } from "@/lib/data";
 import { shortDate } from "@/lib/format";
+import { BASE_PATH, SITE_DESCRIPTION, SITE_TITLE, SITE_URL, preview } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "valo-predict · pro Valorant match odds",
-  description: "Map-by-map win probabilities for VCT matches, with a public track record.",
+  metadataBase: new URL(`${SITE_URL}/`),
+  ...preview(SITE_TITLE, SITE_DESCRIPTION),
+  icons: { icon: `${BASE_PATH}/icon.svg` },
 };
 
-const NAV = [
-  { href: "/", label: "Upcoming" },
-  { href: "/simulator/", label: "Simulator" },
-  { href: "/track-record/", label: "Track record" },
-  { href: "/teams/", label: "Teams" },
-  { href: "/about/", label: "Method" },
-];
+export const viewport: Viewport = { themeColor: "#0a0c0f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const meta = getMeta();
   return (
     <html lang="en">
       <body className="min-h-screen">
-        <header className="border-b border-line bg-bg/90 backdrop-blur sticky top-0 z-20">
-          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3">
-            <Link href="/" className="flex items-center gap-2 font-mono text-sm font-semibold tracking-wider">
+        <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
+          <nav className="mx-auto flex max-w-6xl flex-col gap-1.5 px-5 pt-3 pb-1.5 sm:flex-row sm:items-center sm:gap-8 sm:py-3">
+            <Link href="/" className="flex shrink-0 items-center gap-2 font-mono text-sm font-semibold tracking-wider">
               <span className="inline-block h-3 w-3 rotate-45 bg-a" aria-hidden />
               VALO<span className="text-mute">·</span>PREDICT
             </Link>
-            <ul className="flex flex-wrap gap-5 text-sm text-mute">
-              {NAV.map((n) => (
-                <li key={n.href}>
-                  <Link href={n.href} className="hover:text-ink transition-colors">
-                    {n.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <NavLinks />
           </nav>
         </header>
         <main className="mx-auto max-w-6xl px-5 py-8">{children}</main>

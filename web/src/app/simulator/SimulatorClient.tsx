@@ -80,7 +80,7 @@ function Simulator({ pred, items, selected, onSelect }: {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Panel className="lg:col-span-3">
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
             <h2 className="label">Veto</h2>
             <span className="text-xs text-mute">
               Each team picks {k} map{k > 1 ? "s" : ""}, one decider, the rest are banned

@@ -2,8 +2,10 @@ import Link from "next/link";
 import { Panel } from "@/components/bits";
 import { getTeams } from "@/lib/data";
 import { REGION_LABEL, shortDate } from "@/lib/format";
+import { preview } from "@/lib/site";
 
-export const metadata = { title: "Teams · valo-predict" };
+export const metadata = preview("Teams · valo-predict",
+  "Elo ratings for every VCT partnered team, with recent form and map pools.", "/teams/");
 
 export default function TeamsPage() {
   const teams = getTeams().teams;
@@ -20,10 +22,16 @@ export default function TeamsPage() {
       </div>
       <Panel>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
+          <table className="w-full text-sm">
             <thead className="text-left">
-              <tr>{["#", "Team", "Region", "Rating", "Last 10", "Last played"].map((h) =>
-                <th key={h} className="label pb-2 font-normal">{h}</th>)}</tr>
+              <tr>
+                <th className="label pb-2 font-normal">#</th>
+                <th className="label pb-2 font-normal">Team</th>
+                <th className="label hidden pb-2 font-normal sm:table-cell">Region</th>
+                <th className="label pb-2 font-normal">Rating</th>
+                <th className="label pb-2 font-normal">Last 10</th>
+                <th className="label hidden pb-2 font-normal md:table-cell">Last played</th>
+              </tr>
             </thead>
             <tbody>
               {teams.map((t) => (
@@ -32,18 +40,19 @@ export default function TeamsPage() {
                   <td className="py-2 pr-3 font-medium">
                     <Link href={`/teams/${t.team_id}/`} className="hover:text-a">{t.name}</Link>
                     {!t.reliable && <span className="ml-2 text-xs text-warn" title="Fewer than 40 maps">new</span>}
+                    <div className="text-xs font-normal text-faint sm:hidden">{t.region ? REGION_LABEL[t.region] : "–"}</div>
                   </td>
-                  <td className="py-2 pr-3 text-mute">{t.region ? REGION_LABEL[t.region] : "–"}</td>
+                  <td className="hidden py-2 pr-3 text-mute sm:table-cell">{t.region ? REGION_LABEL[t.region] : "–"}</td>
                   <td className="num py-2 pr-3">{t.rating.toFixed(0)}</td>
                   <td className="py-2 pr-3">
-                    <span className="flex gap-1" aria-label="Last 10 series, newest first">
+                    <span className="flex gap-0.5 sm:gap-1" aria-label="Last 10 series, newest first">
                       {t.recent_form.map((f) => (
                         <i key={f.match_id} title={`${f.won ? "W" : "L"} ${f.score}`}
-                           className={`inline-block h-2.5 w-2.5 ${f.won ? "bg-a" : "bg-b/70"}`} />
+                           className={`inline-block h-2.5 w-1.5 sm:w-2.5 ${f.won ? "bg-a" : "bg-b/70"}`} />
                       ))}
                     </span>
                   </td>
-                  <td className="num py-2 text-mute">{t.last_played ? shortDate(t.last_played) : "–"}</td>
+                  <td className="num hidden py-2 text-mute md:table-cell">{t.last_played ? shortDate(t.last_played) : "–"}</td>
                 </tr>
               ))}
             </tbody>

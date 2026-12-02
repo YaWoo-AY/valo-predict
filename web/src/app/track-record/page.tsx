@@ -2,8 +2,10 @@ import { Panel } from "@/components/bits";
 import { RollingChart } from "@/components/RollingChart";
 import { getMeta, getMetrics, getResults } from "@/lib/data";
 import { pct, shortDate, teamLabel } from "@/lib/format";
+import { preview } from "@/lib/site";
 
-export const metadata = { title: "Track record · valo-predict" };
+export const metadata = preview("Track record · valo-predict",
+  "How the model's predictions scored against what actually happened, compared with an Elo baseline.", "/track-record/");
 
 export default function TrackRecordPage() {
   const metrics = getMetrics();
@@ -95,9 +97,15 @@ export default function TrackRecordPage() {
       <Panel>
         <h2 className="label mb-3">Latest results</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full text-sm">
             <thead className="text-left">
-              <tr>{["Date", "Match", "Model", "Result", ""].map((h) => <th key={h} className="label pb-2 font-normal">{h}</th>)}</tr>
+              <tr>
+                <th className="label hidden pb-2 font-normal sm:table-cell">Date</th>
+                <th className="label pb-2 font-normal">Match</th>
+                <th className="label pb-2 font-normal">Model</th>
+                <th className="label pb-2 font-normal">Result</th>
+                <th className="pb-2"><span className="sr-only">Favourite won</span></th>
+              </tr>
             </thead>
             <tbody>
               {results.slice(0, 40).map((r) => {   // live results come first, then the backtest
@@ -106,9 +114,10 @@ export default function TrackRecordPage() {
                 const winner = r.winner_id === r.team_a.team_id ? r.team_a : r.team_b;
                 return (
                   <tr key={r.match_id} className="border-t border-line">
-                    <td className="num py-2 pr-3 text-mute">{shortDate(r.date)}</td>
+                    <td className="num hidden py-2 pr-3 text-mute sm:table-cell">{shortDate(r.date)}</td>
                     <td className="py-2 pr-3">{teamLabel(r.team_a)} vs {teamLabel(r.team_b)}
-                      <span className="ml-2 text-xs text-faint">{r.event}</span></td>
+                      <span className="ml-2 hidden text-xs text-faint lg:inline">{r.event}</span>
+                      <span className="num block text-xs text-faint sm:hidden">{shortDate(r.date)}</span></td>
                     <td className="py-2 pr-3">{teamLabel(fav)} <span className="num text-mute">{pct(favA ? r.p_a_win : 1 - r.p_a_win)}</span></td>
                     <td className="py-2 pr-3">{teamLabel(winner)}{" "}
                       <span className="num text-mute">{(() => {   // winner's side first, e.g. "2-1"

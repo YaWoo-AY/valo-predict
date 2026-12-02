@@ -4,6 +4,7 @@ import { Panel } from "@/components/bits";
 import { RatingHistory } from "@/components/RatingHistory";
 import { getTeams } from "@/lib/data";
 import { pct, REGION_LABEL, shortDate } from "@/lib/format";
+import { preview } from "@/lib/site";
 
 export function generateStaticParams() {
   return getTeams().teams.map((t) => ({ id: String(t.team_id) }));
@@ -12,7 +13,10 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const team = getTeams().teams.find((t) => String(t.team_id) === id);
-  return { title: team ? `${team.name} · valo-predict` : "Team · valo-predict" };
+  if (!team) return { title: "Team · valo-predict" };
+  return preview(`${team.name} · valo-predict`,
+    `${team.name}: rated ${team.rating.toFixed(0)}, #${team.rating_rank} of all VCT partnered teams. Rating history, form and map pool.`,
+    `/teams/${id}/`);
 }
 
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {

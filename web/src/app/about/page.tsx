@@ -1,7 +1,9 @@
 import { Panel } from "@/components/bits";
 import { getMeta } from "@/lib/data";
+import { preview } from "@/lib/site";
 
-export const metadata = { title: "Method · valo-predict" };
+export const metadata = preview("Method · valo-predict",
+  "How the odds are made: data, Elo, the map model, the veto model and the series simulation.", "/about/");
 
 export default function AboutPage() {
   const meta = getMeta();

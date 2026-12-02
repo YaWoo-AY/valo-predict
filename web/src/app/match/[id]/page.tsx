@@ -6,11 +6,24 @@ import { ScoreBars } from "@/components/ScoreBars";
 import { WinBar } from "@/components/WinBar";
 import { getTeams, predictionsWithKeys } from "@/lib/data";
 import { dateTime, shortDate, teamLabel } from "@/lib/format";
+import { preview } from "@/lib/site";
 
 export function generateStaticParams() {
   const items = predictionsWithKeys();
   // Static export needs at least one page per dynamic route; "none" renders the not-found state.
   return items.length ? items.map(({ key }) => ({ id: key })) : [{ id: "none" }];
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const p = predictionsWithKeys().find((i) => i.key === id)?.prediction;
+  if (!p) return { title: "Match · valo-predict" };
+  const a = p.team_a.name, b = p.team_b.name;
+  const fav = p.p_a_win >= 0.5 ? a : b;
+  const chance = Math.round(100 * Math.max(p.p_a_win, 1 - p.p_a_win));
+  return preview(`${a} vs ${b} · valo-predict`,
+    `${p.mock ? "Hypothetical matchup. " : ""}${fav} ${chance}% to win the Bo${p.best_of}, before the veto. Score odds, likely maps and the reasons behind the pick.`,
+    `/match/${id}/`);
 }
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
