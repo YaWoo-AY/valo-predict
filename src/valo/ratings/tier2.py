@@ -14,11 +14,7 @@ import bisect
 import math
 import sqlite3
 from collections import defaultdict
-from datetime import datetime
-
-
-def _day(date: str) -> float:
-    return datetime.fromisoformat(date.replace("Z", "+00:00")).timestamp() / 86400.0
+from valo.dates import to_day
 
 
 class Tier2History:
@@ -37,7 +33,7 @@ class Tier2History:
                WHERE e.tier = 2 AND m.status = 'completed' AND m.date IS NOT NULL AND mp.winner IS NOT NULL
                ORDER BY m.date, mp.map_order""").fetchall()
         for date, _map_id, a, b, winner in rows:
-            d = _day(date)
+            d = to_day(date)
             for t in (a, b):
                 if t is None:
                     continue
@@ -51,7 +47,7 @@ class Tier2History:
                    WHERE e.tier = 2 AND s.rating IS NOT NULL AND m.date IS NOT NULL
                    ORDER BY m.date"""):
             prev = h.player_sum[player][-1] if h.player_sum[player] else 0.0
-            h.player_days[player].append(_day(date))
+            h.player_days[player].append(to_day(date))
             h.player_sum[player].append(prev + rating)
         return h
 

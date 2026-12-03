@@ -3,11 +3,26 @@ from __future__ import annotations
 
 import math
 
+EPS = 1e-9
+COIN_FLIP = math.log(2)   # log loss of always saying 50%
+
+
+def log_loss_one(p: float, y: int) -> float:
+    """Log loss of one forecast p for an outcome y (1 = it happened)."""
+    p = min(max(p, EPS), 1 - EPS)
+    return -math.log(p if y else 1 - p)
+
+
+def log_loss_array(p, y):
+    """Element-wise log loss for numpy arrays or pandas Series (same shape out)."""
+    import numpy as np
+    p = np.clip(p, EPS, 1 - EPS)
+    return -(y * np.log(p) + (1 - y) * np.log(1 - p))
+
 
 def log_loss(probs: list[float], outcomes: list[int]) -> float:
-    eps = 1e-9
-    return sum(-math.log(min(max(p, eps), 1 - eps) if y else min(max(1 - p, eps), 1 - eps))
-               for p, y in zip(probs, outcomes)) / max(len(probs), 1)
+    """Mean log loss."""
+    return sum(log_loss_one(p, y) for p, y in zip(probs, outcomes)) / max(len(probs), 1)
 
 
 def brier(probs: list[float], outcomes: list[int]) -> float:

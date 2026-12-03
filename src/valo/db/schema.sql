@@ -142,6 +142,11 @@ CREATE INDEX IF NOT EXISTS idx_matches_date  ON matches(date);
 CREATE INDEX IF NOT EXISTS idx_matches_event ON matches(event_id);
 CREATE INDEX IF NOT EXISTS idx_maps_match    ON maps(match_id);
 CREATE INDEX IF NOT EXISTS idx_pms_player    ON player_map_stats(player_id);
+-- "every match of team X" (written `X IN (team_a, team_b)`) and status filters
+CREATE INDEX IF NOT EXISTS idx_matches_team_a ON matches(team_a);
+CREATE INDEX IF NOT EXISTS idx_matches_team_b ON matches(team_b);
+CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status, date);
+CREATE INDEX IF NOT EXISTS idx_pms_team      ON player_map_stats(team_id);
 
 -- ---- Phase 2: backtest output (rebuilt on every run; bt_runs keeps the history) ----
 CREATE TABLE IF NOT EXISTS bt_runs (

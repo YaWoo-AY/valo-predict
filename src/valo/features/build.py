@@ -18,8 +18,8 @@ import math
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
 
+from valo.dates import to_day
 from valo.evaluate.backtest import Dataset, MatchRow, load_dataset, seed_for, split_of
 from valo.ratings.elo import EloModel, EloParams, expected
 
@@ -32,10 +32,9 @@ FEATURE_GROUPS: dict[str, list[str]] = {
     "context": ["experience_diff", "rest_diff"],
 }
 FEATURES = [f for group in FEATURE_GROUPS.values() for f in group]
+# The groups the map model uses unless config/map_model.json says otherwise (chosen on validation).
+DEFAULT_GROUPS = ["strength", "pick_side", "players", "context"]
 
-
-def _days(date: str) -> float:
-    return datetime.fromisoformat(date.replace("Z", "+00:00")).timestamp() / 86400.0
 
 
 @dataclass
@@ -224,13 +223,14 @@ class FeatureBuilder:
                 st.last_lineup[t] = set(players)
 
     # ---- full walk -----------------------------------------------------------------
-    def walk(self, on_match=None) -> list[dict]:
+    def walk(self, on_match=None, after_match=None) -> list[dict]:
         """Rows for every played map, in date order. on_match(state, match, day) is called
-        before each match's first map (the pre-veto moment), e.g. for series simulation."""
+        before each match's first map (the pre-veto moment), e.g. for series simulation;
+        after_match(state, match) after its last map, e.g. to record ratings."""
         st = State(self.cfg, EloModel(self.elo_params))
         rows = []
         for m in self.data.matches:
-            day = _days(m.date)
+            day = to_day(m.date)
             st.elo.start_season(int(m.date[:4]))
             for t in (m.team_a, m.team_b):
                 st.elo.ensure_team(t, self.data.team_region.get(t), seed_for(self.data, self.elo_params, t, m.date))
@@ -243,6 +243,8 @@ class FeatureBuilder:
                              "map_name": mp["map_name"], "picked_by": mp["picked_by"],
                              "y": int(mp["winner"] == m.team_a), **f})
                 self.update(st, m, day, mp)
+            if after_match is not None:
+                after_match(st, m)
         self.state = st    # final state, for predicting matches after the last one
         return rows
 

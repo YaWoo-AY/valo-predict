@@ -9,6 +9,14 @@ DATA_DIR = ROOT / "data"
 RAW_HTML_DIR = DATA_DIR / "raw_html"
 DB_PATH = Path(os.environ.get("VALO_DB", DATA_DIR / "valo.db"))
 
+CONFIG_DIR = ROOT / "config"
+EVENTS_CSV = CONFIG_DIR / "events.csv"
+ELO_PARAMS_PATH = CONFIG_DIR / "elo_params.json"
+MAP_MODEL_PATH = CONFIG_DIR / "map_model.json"
+FROZEN_DIR = CONFIG_DIR / "frozen"
+WEB_DIR = ROOT / "web"
+SITE_DATA_DIR = WEB_DIR / "public" / "data"   # the website's JSON; logos go in its sibling logos/
+
 VLR_BASE = "https://www.vlr.gg"
 
 # Be polite: one request every few seconds, identify yourself, and cache everything.

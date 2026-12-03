@@ -83,10 +83,15 @@ def team_url(team_id: int) -> str:
     return f"{VLR_BASE}/team/{team_id}/"
 
 
-def parse_team_logo(html: str) -> str | None:
-    """The logo in a team page's header, as an absolute URL. None for VLR's placeholder."""
-    img = BeautifulSoup(html, "lxml").select_one(".team-header-logo img")
-    src = (img.get("src") or "").strip() if img else ""
+def logo_url(img) -> str | None:
+    """A team logo <img>'s address as an absolute URL. None for VLR's generic placeholder
+    (served from vlr.gg itself) and for a missing image; real logos are on owcdn.net."""
+    src = (img.get("src") or "").strip() if img is not None else ""
     if src.startswith("//"):
         src = "https:" + src
     return src if src.startswith("https://") and "owcdn.net" in src else None
+
+
+def parse_team_logo(html: str) -> str | None:
+    """The logo in a team page's header."""
+    return logo_url(BeautifulSoup(html, "lxml").select_one(".team-header-logo img"))

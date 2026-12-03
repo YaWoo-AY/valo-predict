@@ -7,32 +7,20 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import sqlite3
-import time
 from collections import defaultdict
 from pathlib import Path
 
-from valo.evaluate.backtest import load_dataset, seed_for, split_of
-from valo.evaluate.metrics import calibration, summarise
+from valo.dates import date_from_day, from_now, now_iso, to_day
+from valo.evaluate.backtest import split_of
+from valo.evaluate.metrics import COIN_FLIP, calibration, log_loss_one, summarise
 from valo.export import schemas as S
-from valo.features.build import _days
 from valo.predict import Predictor
-from valo.ratings.elo import EloModel
 
 RELIABLE_MAPS = 40
 STATS_DAYS = 180          # player stats window, counted back from the latest data
 LOGO_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".svg")
-
-
-def _now() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def _ll(p: float, y: int) -> float:
-    p = min(max(p, 1e-9), 1 - 1e-9)
-    return -math.log(p if y else 1 - p)
 
 
 def _brief(conn: sqlite3.Connection, team_id: int) -> S.TeamBrief:
@@ -61,14 +49,14 @@ def build_prediction(conn: sqlite3.Connection, pred: Predictor, team_a: int, tea
               for mp, m in sorted(r["maps"].items(), key=lambda kv: -kv[1]["p_selected"])],
         reasons=[S.Reason(team_id=team_a if x["team"] == r["team_a"].name else team_b, factor=x["factor"],
                           feature=x["feature"], log_odds=float(x["log_odds"])) for x in r["reasons"]],
-        locked_at=_now(), mock=mock)
+        locked_at=now_iso(), mock=mock)
 
 
 def predictions_file(conn: sqlite3.Connection, pred: Predictor, mock_upcoming: int = 0) -> S.PredictionsFile:
     """Upcoming matches as they were LOCKED (python -m valo lock / daily), so the site shows
     exactly the prediction that will be scored. Unlocked matches are not shown."""
     from valo.live import pending
-    now = _now()
+    now = now_iso()
     out = [S.Prediction.model_validate(p) for p in pending(conn)]
     if mock_upcoming:
         out += mock_predictions(conn, pred, mock_upcoming)
@@ -77,7 +65,7 @@ def predictions_file(conn: sqlite3.Connection, pred: Predictor, mock_upcoming: i
 
 def mock_predictions(conn: sqlite3.Connection, pred: Predictor, n: int) -> list[S.Prediction]:
     """Hypothetical matchups between active top teams, clearly flagged mock=True."""
-    cutoff = pred.data_cutoff or _now()
+    cutoff = pred.data_cutoff or now_iso()
     active = [t for (t,) in conn.execute(
         "SELECT DISTINCT team_id FROM teams t JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) WHERE m.date >= ?",
         (f"{int(cutoff[:4]) - 1}{cutoff[4:]}",))]
@@ -85,7 +73,7 @@ def mock_predictions(conn: sqlite3.Connection, pred: Predictor, n: int) -> list[
     out = []
     for i in range(0, len(ranked) - 1, 2):
         a, b = ranked[i], ranked[i + 1]
-        day = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 86400 * (1 + i // 2)))
+        day = from_now(1 + i // 2)
         bo = 5 if i == 0 else 3
         out.append(build_prediction(conn, pred, a, b, bo, day, None, "Mock matchup (site development)",
                                     "Hypothetical", mock=True))
@@ -107,7 +95,7 @@ def live_results(conn: sqlite3.Connection) -> list[S.Result]:
             p_a_win=s.p_a_win, p_a_win_elo=s.p_a_win_elo,
             predicted_scores=[S.ScoreProb(**x) for x in p["scores"]],   # pre-veto: the locked distribution
             score=s.score, winner_id=s.winner_id, favourite_won=(s.p_a_win >= 0.5) == bool(s.a_won),
-            log_loss=round(_ll(s.p_a_win, s.a_won), 5), period="live", source="live"))
+            log_loss=round(log_loss_one(s.p_a_win, s.a_won), 5), period="live", source="live"))
     return out
 
 
@@ -131,30 +119,22 @@ def results_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.ResultsFi
             match_id=mid, date=date, event=event, stage=stage, best_of=bo, team_a=brief(a), team_b=brief(b),
             p_a_win=p, p_a_win_elo=elo.get(mid), predicted_scores=_scores(json.loads(dist)),
             score=f"{sa}-{sb}", winner_id=winner, favourite_won=(p >= 0.5) == bool(a_won),
-            log_loss=round(_ll(p, a_won), 5), period=split, source="backtest"))
-    return S.ResultsFile(generated_at=_now(), results=live_results(conn) + out)
+            log_loss=round(log_loss_one(p, a_won), 5), period=split, source="backtest"))
+    return S.ResultsFile(generated_at=now_iso(), results=live_results(conn) + out)
 
 
 # ---- teams.json ------------------------------------------------------------------------------
-def rating_histories(pred: Predictor, conn: sqlite3.Connection) -> dict[int, list[S.RatingPoint]]:
-    """Month-end Elo rating per team, replaying history with the predictor's Elo settings."""
-    data = load_dataset(conn)
-    elo = EloModel(pred.builder.elo_params)
-    month_end: dict[int, dict[str, float]] = defaultdict(dict)
-    for m in data.matches:
-        elo.start_season(int(m.date[:4]))
-        for t in (m.team_a, m.team_b):
-            elo.ensure_team(t, data.team_region.get(t), seed_for(data, pred.builder.elo_params, t, m.date))
-        for mp in m.maps:
-            elo.update(m.team_a, m.team_b, mp["map_name"], mp["winner"] == m.team_a, None, mp["score_a"], mp["score_b"])
-        for t in (m.team_a, m.team_b):
-            month_end[t][m.date[:7]] = elo.rating[t]
+def rating_histories(pred: Predictor) -> dict[int, list[S.RatingPoint]]:
+    """Month-end Elo rating per team, as recorded during the predictor's walk through history."""
     return {t: [S.RatingPoint(date=f"{mon}-01", rating=round(r, 1)) for mon, r in sorted(pts.items())]
-            for t, pts in month_end.items()}
+            for t, pts in pred.month_end_ratings.items()}
 
 
-def _since(day: int, days: int) -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime((day - days) * 86400))
+def _since(day: float, days: float) -> str:
+    return date_from_day(day - days)
+
+
+ACTIVE_DAYS = 400   # a team counts as active with a tier 1 match in this many days before the latest data
 
 
 def active_teams(conn: sqlite3.Connection, since: str) -> list[tuple]:
@@ -163,6 +143,12 @@ def active_teams(conn: sqlite3.Connection, since: str) -> list[tuple]:
         """SELECT t.team_id, t.name, t.tag, t.region, MAX(m.date) FROM teams t
            JOIN tier1_matches m ON t.team_id IN (m.team_a, m.team_b) AND m.status = 'completed'
            GROUP BY t.team_id HAVING MAX(m.date) >= ?""", (since,)).fetchall()
+
+
+def active_team_ids(conn: sqlite3.Connection) -> list[int]:
+    """Teams active relative to the latest completed tier 1 match (the teams the site lists)."""
+    latest = conn.execute("SELECT MAX(date) FROM tier1_matches WHERE status = 'completed'").fetchone()[0]
+    return [t[0] for t in active_teams(conn, _since(to_day(latest), ACTIVE_DAYS))] if latest else []
 
 
 # ---- logos ------------------------------------------------------------------------------------------
@@ -269,16 +255,16 @@ def player_stats(conn: sqlite3.Connection, since: str, rosters: dict[int, set[in
 
 
 # ---- teams.json -------------------------------------------------------------------------------------
-def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400,
+def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = ACTIVE_DAYS,
                logos_dir: Path | None = None, stats_days: int = STATS_DAYS) -> S.TeamsFile:
     st, cfg = pred.state, pred.builder.cfg
-    cutoff = pred.data_cutoff or _now()
-    day = _days(cutoff)
+    cutoff = pred.data_cutoff or now_iso()
+    day = to_day(cutoff)
     teams = active_teams(conn, _since(day, active_days))
-    histories = rating_histories(pred, conn)
+    histories = rating_histories(pred)
     handles = dict(conn.execute("SELECT player_id, handle FROM players"))
     # Dark theme: VLR's dark-mode logo when there is one (see fetch_logos); light theme: the normal logo.
-    logo_urls = {t: (night or day, day) for t, day, night in
+    logo_urls = {t: (night or normal, normal) for t, normal, night in
                  conn.execute("SELECT team_id, logo_url, logo_night_url FROM teams")}
     ratings = {t[0]: st.elo.rating.get(t[0], 1500.0) for t in teams}
     rank = {t: i + 1 for i, t in enumerate(sorted(ratings, key=lambda t: -ratings[t]))}
@@ -312,7 +298,7 @@ def teams_file(conn: sqlite3.Connection, pred: Predictor, active_days: int = 400
             logo_light=logo_light,
             players=stats.get(team_id, [])))
     out.sort(key=lambda t: t.rating_rank)
-    return S.TeamsFile(generated_at=_now(), stats_since=stats_since, teams=out)
+    return S.TeamsFile(generated_at=now_iso(), stats_since=stats_since, teams=out)
 
 
 # ---- metrics.json ---------------------------------------------------------------------------------
@@ -342,7 +328,7 @@ def metrics_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.MetricsFi
     by_month: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for i, (p, y, split, date) in ms.items():
         if split in ("valid", "test") and i in es:
-            by_month[date[:7]].append((_ll(p, y), _ll(es[i][0], y)))
+            by_month[date[:7]].append((log_loss_one(p, y), log_loss_one(es[i][0], y)))
     months = sorted(by_month)
     monthly = []
     for k, mon in enumerate(months):
@@ -363,7 +349,7 @@ def metrics_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.MetricsFi
     record = {"series_where_favourites_differ": len(disagree),
               "model_right": sum((p >= 0.5) == bool(y) for p, _, y in disagree),
               "elo_right": sum((q >= 0.5) == bool(y) for _, q, y in disagree)}
-    return S.MetricsFile(generated_at=_now(), coin_flip_log_loss=round(math.log(2), 5), periods=periods,
+    return S.MetricsFile(generated_at=now_iso(), coin_flip_log_loss=round(COIN_FLIP, 5), periods=periods,
                          monthly=monthly, calibration_series=cal, record_vs_elo=record, live=live_metrics(conn))
 
 
@@ -385,7 +371,7 @@ def live_metrics(conn: sqlite3.Connection) -> S.LiveMetrics | None:
 def meta_file(conn: sqlite3.Connection, pred: Predictor, model_version: str, frozen: list[str],
               counts: dict[str, int]) -> S.Meta:
     return S.Meta(
-        generated_at=_now(), model_version=model_version, frozen_versions=frozen, data_cutoff=pred.data_cutoff,
+        generated_at=now_iso(), model_version=model_version, frozen_versions=frozen, data_cutoff=pred.data_cutoff,
         counts=counts,
         periods={"valid": "2025-01-01 to 2025-06-30", "test": "2025-07-01 to 2026-12-31 (spent)",
                  "holdout": "2027-01-01 onward"},

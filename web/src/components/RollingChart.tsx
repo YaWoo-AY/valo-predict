@@ -1,5 +1,6 @@
 import { extent, line, scaleLinear, scalePoint } from "d3";
 import type { MetricsFile } from "@/lib/types";
+import { Responsive } from "./Responsive";
 
 type Props = { monthly: MetricsFile["monthly"]; coinFlip: number };
 
@@ -7,10 +8,8 @@ type Props = { monthly: MetricsFile["monthly"]; coinFlip: number };
  *  Drawn twice: a wide version, and a narrow one for phones so the labels stay readable. */
 export function RollingChart(props: Props) {
   return (
-    <>
-      <div className="hidden sm:block"><Chart {...props} W={720} H={240} every={3} /></div>
-      <div className="sm:hidden"><Chart {...props} W={340} H={210} every={6} /></div>
-    </>
+    <Responsive wide={<Chart {...props} W={720} H={240} every={3} />}
+                narrow={<Chart {...props} W={340} H={210} every={6} />} />
   );
 }
 

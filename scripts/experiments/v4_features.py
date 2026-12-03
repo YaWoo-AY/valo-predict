@@ -7,14 +7,14 @@ Usage, from the repo root:
     >>> cmp(df, BASE, {"+map_resid": BASE + ["map_resid_diff"]})   # Jul 2024 - Jun 2025
     >>> cmp(df, BASE, {...}, start="2024-01")                       # wider dev window
 """
-import math, json, sqlite3
+import math, sqlite3
 from collections import defaultdict
 import numpy as np, pandas as pd
-from pathlib import Path
 from valo.config import DB_PATH
-from valo.features.build import FeatureBuilder, FeatureConfig, State, Decayed, load_side_tables, FEATURE_GROUPS
+from valo.settings import load_elo_params
+from valo.features.build import FeatureBuilder, FeatureConfig, Decayed, load_side_tables
 from valo.evaluate.backtest import load_dataset
-from valo.ratings.elo import EloParams, expected
+from valo.ratings.elo import expected
 from valo.models.map_model import MapModel
 
 class R:  # decayed residual mean
@@ -78,9 +78,8 @@ NEW=["map_resid_diff","map_share_diff","form_diff","h2h_diff","round_elo_diff","
 BASE=["elo_diff","pick","side_bias","player_rating_diff","continuity_diff","standin_diff","experience_diff","rest_diff"]
 
 def frame(params=None, cfg=None):
-    p=json.load(open(Path(__file__).resolve().parents[2] / 'config' / 'elo_params.json')); p={k:v for k,v in p.items() if not k.startswith('_')}
     conn=sqlite3.connect(DB_PATH); data=load_dataset(conn); lu,ro,ra=load_side_tables(conn)
-    b=X(data,EloParams(**p),cfg or FeatureConfig(experience_cap=80),lu,ro,ra)
+    b=X(data,load_elo_params(),cfg or FeatureConfig(experience_cap=80),lu,ro,ra)
     if params: b.P={**X.P,**params}
     df=pd.DataFrame(b.walk()); df["month"]=df.date.str[:7]; return df
 

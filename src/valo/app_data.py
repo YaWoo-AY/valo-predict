@@ -2,17 +2,12 @@
 from __future__ import annotations
 
 import json
-import math
 import sqlite3
 
 import pandas as pd
 
-from valo.evaluate.metrics import calibration
-
-
-def _ll(p: float, y: int) -> float:
-    p = min(max(p, 1e-9), 1 - 1e-9)
-    return -math.log(p if y else 1 - p)
+from valo.dates import days_ago
+from valo.evaluate.metrics import COIN_FLIP, calibration, log_loss_one
 
 
 def latest_run(conn: sqlite3.Connection, model: str = "elo") -> dict | None:
@@ -29,7 +24,7 @@ def metrics_table(run: dict) -> pd.DataFrame:
         for kind, m in run["metrics"].get(split, {}).items():
             rows.append({"split": split, "prediction": kind, **m})
     df = pd.DataFrame(rows)
-    df["vs coin flip"] = df["log_loss"] - math.log(2)
+    df["vs coin flip"] = df["log_loss"] - COIN_FLIP
     return df
 
 
@@ -55,7 +50,7 @@ def series_table(conn: sqlite3.Connection, split: str | None = None, team: str |
     df["fav_prob"] = df["p_pre"].where(df["p_pre"] >= 0.5, 1 - df["p_pre"])
     df["winner"] = df.apply(lambda r: r.team_a if r.a_won else r.team_b, axis=1)
     df["correct"] = df["favourite"] == df["winner"]
-    df["log_loss"] = [_ll(p, y) for p, y in zip(df["p_pre"], df["a_won"])]
+    df["log_loss"] = [log_loss_one(p, y) for p, y in zip(df["p_pre"], df["a_won"])]
     # Score from the winner's side, e.g. "2-1", so it reads naturally next to the winner column.
     df["score"] = [f"{max(x, y)}-{min(x, y)}" if pd.notna(x) and pd.notna(y) else ""
                    for x, y in zip(df["score_a"], df["score_b"])]
@@ -99,8 +94,10 @@ def biggest_misses(conn: sqlite3.Connection, n: int = 25, split: str = "test", m
     return df[~df["correct"]].sort_values("fav_prob", ascending=False).head(n)
 
 
-def ratings_df(conn: sqlite3.Connection, region: str | None = None, active_since: str = "2026-01-01",
+def ratings_df(conn: sqlite3.Connection, region: str | None = None, active_since: str | None = None,
                model: str = "elo") -> pd.DataFrame:
+    """Current ratings of teams that played since `active_since` (default: the last 12 months)."""
+    active_since = active_since or days_ago(365)
     df = pd.read_sql_query(
         """SELECT t.name AS team, COALESCE(t.region, '?') AS region,
                   ROUND(r.rating + r.region_strength) AS rating, r.maps_played,

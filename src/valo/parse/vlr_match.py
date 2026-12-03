@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, field
 from bs4 import BeautifulSoup, Tag
 
 from valo.parse.veto import VetoStep, parse_veto, picked_by
+from valo.scrape.vlr import logo_url
 
 # Every warning is "<category>: <detail>", so `report` can count them by category.
 # Categories: header, veto-missing, note, pick-mismatch, players-incomplete,
@@ -95,15 +96,6 @@ class MatchRecord:
 
 
 # ---------------------------------------------------------------------------
-def _logo_url(link: Tag) -> str | None:
-    """A team's logo from its header link. VLR's generic placeholder (local /img/...) is skipped."""
-    img = link.find("img")
-    src = (img.get("src") or "").strip() if img else ""
-    if src.startswith("//"):
-        src = "https:" + src
-    return src if src.startswith("https://") and "owcdn.net" in src else None
-
-
 def _text(node: Tag | None) -> str | None:
     return " ".join(node.get_text(" ", strip=True).split()) if node else None
 
@@ -143,7 +135,7 @@ def _parse_header(soup: BeautifulSoup, rec: MatchRecord) -> None:
             m = TEAM_HREF.search(link.get("href", ""))
             setattr(rec, f"team_{side}_id", int(m.group(1)) if m else None)
             setattr(rec, f"team_{side}_name", _text(link.select_one(".wf-title-med")))
-            setattr(rec, f"team_{side}_logo", _logo_url(link))
+            setattr(rec, f"team_{side}_logo", logo_url(link.find("img")))
     else:
         rec.warnings.append(f"header: expected 2 team links, found {len(links)}")
 

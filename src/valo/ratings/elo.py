@@ -16,7 +16,6 @@ Win expectation for team A on a map:
 """
 from __future__ import annotations
 
-import math
 from dataclasses import asdict, dataclass, field
 
 BASE = 1500.0
@@ -132,7 +131,3 @@ class EloModel:
             self.region_strength[rb] = self.region_strength.get(rb, 0.0) - prm.k_region * delta
         return p
 
-
-def log_loss_term(p: float, outcome: int) -> float:
-    p = min(max(p, 1e-9), 1 - 1e-9)
-    return -math.log(p if outcome else 1 - p)

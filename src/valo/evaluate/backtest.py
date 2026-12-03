@@ -19,7 +19,6 @@ Three kinds of prediction are scored:
 """
 from __future__ import annotations
 
-import itertools
 import json
 import sqlite3
 from collections import Counter, defaultdict
@@ -125,8 +124,8 @@ def seed_for(data: Dataset, params: EloParams, team: int, date: str) -> float:
     """Elo seed for a team first seen at `date`, from tier 2 results before then (0 if off)."""
     if not params.t2_scale:
         return 0.0
-    from valo.ratings.tier2 import _day
-    return data.tier2.team_seed(team, _day(date), params.t2_scale, params.t2_window_days)
+    from valo.dates import to_day
+    return data.tier2.team_seed(team, to_day(date), params.t2_scale, params.t2_window_days)
 
 
 def run(data: Dataset, params: EloParams) -> BacktestResult:

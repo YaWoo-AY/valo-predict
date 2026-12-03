@@ -4,7 +4,7 @@ import { Panel } from "@/components/bits";
 import { PlayerTable } from "@/components/PlayerTable";
 import { RatingHistory } from "@/components/RatingHistory";
 import { TeamLogo } from "@/components/TeamLogo";
-import { getTeams } from "@/lib/data";
+import { getTeams, teamById } from "@/lib/data";
 import { pct, REGION_LABEL, shortDate } from "@/lib/format";
 import { preview } from "@/lib/site";
 
@@ -14,7 +14,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const team = getTeams().teams.find((t) => String(t.team_id) === id);
+  const team = teamById(id);
   if (!team) return { title: "Team · valo-predict" };
   return preview(`${team.name} · valo-predict`,
     `${team.name}: rated ${team.rating.toFixed(0)}, #${team.rating_rank} of all VCT partnered teams. Rating history, form and map pool.`,
@@ -23,12 +23,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const file = getTeams();
-  const teams = file.teams;
-  const statsSince = file.stats_since;
-  const team = teams.find((t) => String(t.team_id) === id);
+  const statsSince = getTeams().stats_since;
+  const team = teamById(id);
   if (!team) notFound();
-  const names = new Map(teams.map((t) => [t.team_id, t.name]));
   const wins = team.recent_form.filter((f) => f.won).length;
   const pool = [...team.map_pool].sort((a, b) => b.win_rate - a.win_rate);
 
@@ -101,20 +98,23 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
         <Panel>
           <h2 className="label mb-3">Recent series</h2>
           <ul className="space-y-2 text-sm">
-            {team.recent_form.map((f) => (
-              <li key={f.match_id} className="flex items-center justify-between gap-3 border-t border-line pt-2">
-                <span className="num text-faint">{shortDate(f.date)}</span>
-                <span className="flex-1">
-                  vs{" "}
-                  {names.has(f.opponent_id) ? (
-                    <Link href={`/teams/${f.opponent_id}/`} className="hover:text-a">{names.get(f.opponent_id)}</Link>
-                  ) : (
-                    <span className="text-mute">a team no longer active</span>
-                  )}
-                </span>
-                <span className={`num ${f.won ? "text-a" : "text-b"}`}>{f.won ? "W" : "L"} {f.score}</span>
-              </li>
-            ))}
+            {team.recent_form.map((f) => {
+              const opponent = teamById(f.opponent_id);
+              return (
+                <li key={f.match_id} className="flex items-center justify-between gap-3 border-t border-line pt-2">
+                  <span className="num text-faint">{shortDate(f.date)}</span>
+                  <span className="flex-1">
+                    vs{" "}
+                    {opponent ? (
+                      <Link href={`/teams/${opponent.team_id}/`} className="hover:text-a">{opponent.name}</Link>
+                    ) : (
+                      <span className="text-mute">a team no longer active</span>
+                    )}
+                  </span>
+                  <span className={`num ${f.won ? "text-a" : "text-b"}`}>{f.won ? "W" : "L"} {f.score}</span>
+                </li>
+              );
+            })}
           </ul>
         </Panel>
       </div>

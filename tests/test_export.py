@@ -1,12 +1,9 @@
 import json
 import re
-import sqlite3
 
 import pytest
 
-from valo.db import init_db
 from valo.evaluate import map_backtest as mb
-from valo.evaluate.backtest import load_dataset, run as elo_run, save as elo_save
 from valo.export import schemas as S
 from valo.export import write_json as wj
 from valo.load import load_match

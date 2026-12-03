@@ -5,7 +5,8 @@ import pytest
 from valo.evaluate.backtest import load_dataset, run
 from valo.features.build import FeatureBuilder, FeatureConfig
 from valo.ratings.elo import BASE, EloModel, EloParams
-from valo.ratings.tier2 import Tier2History, _day
+from valo.dates import to_day
+from valo.ratings.tier2 import Tier2History
 from valo.scrape.vlr import parse_team_match_list
 
 
@@ -34,24 +35,24 @@ def test_tier2_never_enters_the_tier1_dataset(league_db):
     after = load_dataset(league_db)
     assert [m.match_id for m in after.matches] == [m.match_id for m in before.matches]
     assert league_db.execute("SELECT COUNT(*) FROM tier1_matches").fetchone()[0] == len(before.matches)
-    assert after.tier2.team_record(1, _day("2024-06-01T00:00:00Z")) == (5.0, 6)
+    assert after.tier2.team_record(1, to_day("2024-06-01T00:00:00Z")) == (5.0, 6)
 
 
 def test_tier2_windows_are_point_in_time(league_db):
     _add_tier2(league_db)
     h = Tier2History.from_db(league_db)
-    assert h.team_record(1, _day("2023-12-01T09:00:00Z")) == (0.0, 0)          # before any match
-    assert h.team_record(1, _day("2023-12-03T10:00:00Z")) == (2.0, 2)          # strictly before day 3
-    assert h.team_record(1, _day("2025-06-01T00:00:00Z"), window=365) == (0.0, 0)  # too old
-    r, n = h.player_rating(501, _day("2024-01-01T00:00:00Z"))
+    assert h.team_record(1, to_day("2023-12-01T09:00:00Z")) == (0.0, 0)          # before any match
+    assert h.team_record(1, to_day("2023-12-03T10:00:00Z")) == (2.0, 2)          # strictly before day 3
+    assert h.team_record(1, to_day("2025-06-01T00:00:00Z"), window=365) == (0.0, 0)  # too old
+    r, n = h.player_rating(501, to_day("2024-01-01T00:00:00Z"))
     assert (round(r, 6), n) == (1.3, 6)
-    assert h.player_rating(777, _day("2024-01-01T00:00:00Z")) == (1.0, 0)
+    assert h.player_rating(777, to_day("2024-01-01T00:00:00Z")) == (1.0, 0)
 
 
 def test_team_seed_formula(league_db):
     _add_tier2(league_db)
     h = Tier2History.from_db(league_db)
-    day = _day("2024-06-01T00:00:00Z")
+    day = to_day("2024-06-01T00:00:00Z")
     wr = (5 + 0.5 * 10) / (6 + 10)
     assert h.team_seed(1, day, scale=0.5) == pytest.approx(0.5 * 400 * math.log10(wr / (1 - wr)))
     assert h.team_seed(1, day, scale=0.0) == 0.0
@@ -80,7 +81,7 @@ def test_seeding_off_changes_nothing(league_db):
 def test_player_prior_uses_discounted_tier2_rating(league_db):
     _add_tier2(league_db)
     data = load_dataset(league_db)
-    day = _day("2024-06-01T00:00:00Z")
+    day = to_day("2024-06-01T00:00:00Z")
     on = FeatureBuilder(data, EloParams(), FeatureConfig(t2_player_discount=0.5))
     off = FeatureBuilder(data, EloParams(), FeatureConfig())
     assert on._player_prior(501, day) == pytest.approx(1.0 + 0.5 * 0.3)
@@ -99,7 +100,8 @@ def test_parse_team_match_list():
 
 def test_scrape_tier2_end_to_end(league_db, synthetic_html, monkeypatch, tmp_path):
     """The command finds the newcomer, reads its history, loads only in-window tier 2 matches."""
-    import valo.__main__ as cli
+    import valo.cli.data as cli_data
+    from valo.cli import main
     first = league_db.execute("SELECT MIN(date) FROM tier1_matches").fetchone()[0][:10]   # 2023-03-...
     in_window = synthetic_html.replace("/team/111/", "/team/1/").replace("/team/222/", "/team/9/") \
                               .replace("2025-06-14", "2022-12-01")
@@ -115,9 +117,9 @@ def test_scrape_tier2_end_to_end(league_db, synthetic_html, monkeypatch, tmp_pat
 
     league_db.execute("INSERT INTO teams (team_id, name) VALUES (9, 'Opp')")
     league_db.commit()
-    monkeypatch.setattr(cli, "Fetcher", FakeFetcher)
-    monkeypatch.setattr(cli, "connect", lambda: league_db)
-    cli.main(["scrape-tier2", "--since", "2023-01-01", "--window", "365", "--max-pages", "1"])
+    monkeypatch.setattr(cli_data, "Fetcher", FakeFetcher)
+    monkeypatch.setattr(cli_data, "open_db", lambda: league_db)
+    main(["scrape-tier2", "--since", "2023-01-01", "--window", "365", "--max-pages", "1"])
     tiers = dict(league_db.execute("SELECT m.match_id, e.tier FROM matches m JOIN events e USING (event_id) WHERE m.match_id IN (701, 702)"))
     assert tiers == {701: 2}                       # in-window match loaded as tier 2; 2020 match skipped
     assert first > "2022-12-01"
@@ -125,12 +127,14 @@ def test_scrape_tier2_end_to_end(league_db, synthetic_html, monkeypatch, tmp_pat
 
 
 def test_tune_tier2_runs_and_changes_nothing(league_db, monkeypatch, capsys, tmp_path):
-    import valo.__main__ as cli
+    import valo.cli.model as cli_model
+    from valo import config
+    from valo.cli import main
     _add_tier2(league_db)
-    monkeypatch.setattr(cli, "connect", lambda: league_db)
-    monkeypatch.setattr(cli, "ELO_PARAMS_PATH", tmp_path / "none.json")
-    monkeypatch.setattr(cli, "MAP_MODEL_PATH", tmp_path / "none2.json")
-    cli.main(["tune-tier2"])
+    monkeypatch.setattr(cli_model, "open_db", lambda: league_db)
+    monkeypatch.setattr(config, "ELO_PARAMS_PATH", tmp_path / "none.json")
+    monkeypatch.setattr(config, "MAP_MODEL_PATH", tmp_path / "none2.json")
+    main(["tune-tier2"])
     out = capsys.readouterr().out
     assert "seed scale x new-team gap" in out and "-> best: scale" in out
     assert "discount 0.5" in out and "Nothing was changed" in out

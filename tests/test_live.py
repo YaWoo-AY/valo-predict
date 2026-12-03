@@ -93,13 +93,20 @@ def test_live_results_and_metrics_in_export(exported_db, pred, tmp_path):
     assert "\n" not in (tmp_path / "results.json").read_text()           # compact JSON
 
 
+def _isolate_cli(monkeypatch, conn, tmp_path):
+    """Point the site commands at a test database, with default settings and no frozen versions."""
+    import valo.cli.site as cli_site
+    from valo import config
+    monkeypatch.setattr(cli_site, "open_db", lambda: conn)
+    monkeypatch.setattr(config, "ELO_PARAMS_PATH", tmp_path / "x.json")
+    monkeypatch.setattr(config, "MAP_MODEL_PATH", tmp_path / "y.json")
+    monkeypatch.setattr(config, "FROZEN_DIR", tmp_path / "frozen")
+
+
 def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_path, capsys):
-    import valo.__main__ as cli
+    from valo import cli
     _upcoming(exported_db, 900, "2099-01-05T10:00:00Z")
-    monkeypatch.setattr(cli, "connect", lambda: exported_db)
-    monkeypatch.setattr(cli, "ELO_PARAMS_PATH", tmp_path / "x.json")
-    monkeypatch.setattr(cli, "MAP_MODEL_PATH", tmp_path / "y.json")
-    monkeypatch.setattr(cli, "FROZEN_DIR", tmp_path / "frozen")
+    _isolate_cli(monkeypatch, exported_db, tmp_path)
     out = tmp_path / "data"
     cli.main(["daily", "--skip-scrape", "--horizon", "40000", "--out", str(out)])
     text = capsys.readouterr().out
@@ -110,11 +117,8 @@ def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_pat
 
 
 def test_mocks_only_while_no_real_matches(exported_db, monkeypatch, tmp_path, capsys):
-    import valo.__main__ as cli
-    monkeypatch.setattr(cli, "connect", lambda: exported_db)
-    monkeypatch.setattr(cli, "ELO_PARAMS_PATH", tmp_path / "x.json")
-    monkeypatch.setattr(cli, "MAP_MODEL_PATH", tmp_path / "y.json")
-    monkeypatch.setattr(cli, "FROZEN_DIR", tmp_path / "frozen")
+    from valo import cli
+    _isolate_cli(monkeypatch, exported_db, tmp_path)
     out = tmp_path / "data"
     args = ["daily", "--skip-scrape", "--horizon", "40000", "--out", str(out), "--mock-when-empty", "1"]
     cli.main(args)

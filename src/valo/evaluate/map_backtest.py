@@ -18,16 +18,15 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from valo.evaluate.metrics import calibration, summarise
-from valo.features.build import FEATURE_GROUPS, FeatureBuilder, load_side_tables
 from valo.evaluate.backtest import load_dataset, split_of
+from valo.evaluate.metrics import calibration, log_loss_array, summarise
+from valo.features.build import DEFAULT_GROUPS, FEATURE_GROUPS, FeatureBuilder, load_side_tables
 from valo.models.map_model import MapModel
 from valo.models.veto import FORMATS, VetoModel, detect_format
 from valo.ratings.elo import EloParams
 from valo.ratings.series import series_score_distribution
 
 # Chosen on the validation period (see README): groups that hurt when dropped are kept.
-DEFAULT_GROUPS = ["strength", "pick_side", "players", "context"]
 SCORED_SPLITS = ("valid", "test")   # development output; the holdout is only scored by holdout-report
 
 
@@ -216,7 +215,6 @@ def ablate(conn: sqlite3.Connection, elo_params: EloParams, C: float = 0.03, fea
     The test period is never used here, so this is safe to use for choosing features.
     """
     import math as _m
-    import numpy as np
 
     data = load_dataset(conn)
     lineups, rounds, ratings = load_side_tables(conn)
@@ -230,9 +228,8 @@ def ablate(conn: sqlite3.Connection, elo_params: EloParams, C: float = 0.03, fea
             te = df[(df["month"] == mon) & (df["split"] == "valid")]
             p = MapModel(features, "lr", C).fit(df[df["month"] < mon]).predict(te)
             parts.append(pd.Series(p, index=te.index))
-        p = pd.concat(parts).clip(1e-9, 1 - 1e-9)
-        y = df.loc[p.index, "y"]
-        return -(y * np.log(p) + (1 - y) * np.log(1 - p))
+        p = pd.concat(parts)
+        return log_loss_array(p, df.loc[p.index, "y"])
 
     all_feats = [f for g in FEATURE_GROUPS.values() for f in g]
     base = walk(all_feats)

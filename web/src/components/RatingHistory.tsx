@@ -1,4 +1,5 @@
 import { area, extent, line, scaleLinear, scaleUtc } from "d3";
+import { Responsive } from "./Responsive";
 
 type Points = { date: string; rating: number }[];
 
@@ -7,10 +8,8 @@ type Points = { date: string; rating: number }[];
 export function RatingHistory({ points }: { points: Points }) {
   if (points.length < 2) return <p className="text-sm text-mute">Not enough history yet.</p>;
   return (
-    <>
-      <div className="hidden sm:block"><Chart points={points} W={720} H={220} xTicks={6} /></div>
-      <div className="sm:hidden"><Chart points={points} W={340} H={190} xTicks={3} /></div>
-    </>
+    <Responsive wide={<Chart points={points} W={720} H={220} xTicks={6} />}
+                narrow={<Chart points={points} W={340} H={190} xTicks={3} />} />
   );
 }
 

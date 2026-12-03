@@ -24,6 +24,7 @@ import numpy as np
 
 from valo.evaluate import map_backtest as mb
 from valo.evaluate.backtest import load_dataset, run as elo_run
+from valo.evaluate.metrics import log_loss_array
 from valo.features.build import FeatureConfig
 from valo.ratings.elo import EloParams
 
@@ -55,11 +56,6 @@ def _parts(config: dict) -> tuple[EloParams, list[str], float, FeatureConfig, li
             FeatureConfig(**config.get("features", {})), config["map_model"].get("exclude", []))
 
 
-def _ll(p: np.ndarray, y: np.ndarray) -> np.ndarray:
-    p = np.clip(p, 1e-9, 1 - 1e-9)
-    return -(y * np.log(p) + (1 - y) * np.log(1 - p))
-
-
 def holdout_predictions(conn: sqlite3.Connection, config: dict) -> dict[str, dict[int, tuple[float, int]]]:
     """{kind: {id: (p, outcome)}} for the holdout, for one model version."""
     ep, groups, C, fcfg, exclude = _parts(config)
@@ -84,8 +80,8 @@ def compare(frozen: dict, candidate: dict) -> list[dict]:
             rows.append({"kind": kind, "n": 0})
             continue
         y = np.array([frozen[kind][i][1] for i in common])
-        lf = _ll(np.array([frozen[kind][i][0] for i in common]), y)
-        lc = _ll(np.array([candidate[kind][i][0] for i in common]), y)
+        lf = log_loss_array(np.array([frozen[kind][i][0] for i in common]), y)
+        lc = log_loss_array(np.array([candidate[kind][i][0] for i in common]), y)
         d = lc - lf
         rows.append({"kind": kind, "n": len(common), "frozen": lf.mean(), "candidate": lc.mean(),
                      "diff": d.mean(), "se": d.std(ddof=1) / math.sqrt(len(d)) if len(d) > 1 else float("nan")})

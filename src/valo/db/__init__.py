@@ -38,3 +38,10 @@ def init_db(conn: sqlite3.Connection) -> None:
         if column not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     conn.commit()
+
+
+def open_db(path: Path | str | None = None) -> sqlite3.Connection:
+    """Connect and make sure the schema (and any migrations) are in place."""
+    conn = connect(path if path is not None else DB_PATH)
+    init_db(conn)
+    return conn

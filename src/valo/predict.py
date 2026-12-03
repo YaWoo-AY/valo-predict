@@ -7,14 +7,14 @@ completed match. Upcoming matches use each team's last known lineup.
 from __future__ import annotations
 
 import sqlite3
-import time
 from dataclasses import dataclass
 
 import pandas as pd
 
 from valo.evaluate.backtest import MatchRow, load_dataset, seed_for
 from valo.evaluate.map_backtest import load_vetoes
-from valo.features.build import FEATURE_GROUPS, FeatureBuilder, FeatureConfig, _days, load_side_tables
+from valo.dates import now_iso, to_day
+from valo.features.build import FEATURE_GROUPS, FeatureBuilder, FeatureConfig, load_side_tables
 from valo.models.map_model import MapModel
 from valo.models.veto import VetoModel, average_outlooks
 from valo.ratings.elo import EloParams
@@ -52,7 +52,14 @@ class Predictor:
         data = load_dataset(conn)
         lineups, rounds, ratings = load_side_tables(conn)
         self.builder = FeatureBuilder(data, elo_params, feature_cfg, lineups, rounds, ratings)
-        rows = pd.DataFrame(self.builder.walk())
+        # Month-end Elo rating per team, recorded during the walk (for the site's rating charts).
+        self.month_end_ratings: dict[int, dict[str, float]] = {}
+
+        def record(st, m):
+            for t in (m.team_a, m.team_b):
+                self.month_end_ratings.setdefault(t, {})[m.date[:7]] = st.elo.rating[t]
+
+        rows = pd.DataFrame(self.builder.walk(after_match=record))
         self.state = self.builder.state
         self.model = MapModel(self.features, "lr", C).fit(rows)
         self.data_cutoff = data.matches[-1].date if data.matches else None
@@ -67,7 +74,7 @@ class Predictor:
             info, date = vetoes[mid], dates.get(mid)
             if not date:
                 continue
-            self.veto.observe(info.steps, _days(date))
+            self.veto.observe(info.steps, to_day(date))
             if len(info.pool) == 7 and date >= latest_date:
                 latest_pool, latest_date = info.pool, date
         self.current_pool = latest_pool or []
@@ -93,8 +100,8 @@ class Predictor:
     def predict(self, team_a: str | int, team_b: str | int, best_of: int = 3, date: str | None = None,
                 pool: list[str] | None = None, fmt: str | None = None, first_ban: str | int | None = None) -> dict:
         a, b = self.team(team_a), self.team(team_b)
-        date = date or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        day = _days(date)
+        date = date or now_iso()
+        day = to_day(date)
         st = self.state
         st.elo.start_season(int(date[:4]))
         for t in (a, b):

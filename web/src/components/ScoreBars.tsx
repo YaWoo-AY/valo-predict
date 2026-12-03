@@ -1,5 +1,6 @@
 import { scaleBand, scaleLinear } from "d3";
 import { pct } from "@/lib/format";
+import { Responsive } from "./Responsive";
 
 type Props = {
   scores: { score: string; p: number }[];
@@ -13,12 +14,7 @@ type Props = {
  *  Phones always get the compact drawing, so the labels stay readable. */
 export function ScoreBars({ compact = false, ...props }: Props) {
   if (compact) return <Bars {...props} compact />;
-  return (
-    <>
-      <div className="hidden sm:block"><Bars {...props} /></div>
-      <div className="sm:hidden"><Bars {...props} compact /></div>
-    </>
-  );
+  return <Responsive wide={<Bars {...props} />} narrow={<Bars {...props} compact />} />;
 }
 
 function Bars({ scores, labelA, labelB, compact = false }: Props) {

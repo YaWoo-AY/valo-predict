@@ -48,6 +48,22 @@ development, and predictions for them are published before they're played.
 
 ## Developer guide
 
+### Code layout
+
+| Where | What |
+|---|---|
+| `src/valo/cli/` | The commands, by area: `data.py` (scraping, reports), `model.py` (backtests, freezing, predictions), `site.py` (export, logos, lock, daily job) |
+| `src/valo/jobs.py` | Multi-step jobs several commands share: scrape one event, active events, refresh the backtests |
+| `src/valo/settings.py` | The model's current settings (`config/*.json`), frozen versions, and building a `Predictor` |
+| `src/valo/dates.py` | Every date helper (all dates are UTC) |
+| `src/valo/scrape/`, `parse/`, `load.py`, `db/` | VLR fetching (polite, cached), HTML parsing, loading into SQLite |
+| `src/valo/ratings/`, `features/`, `models/` | Elo, point-in-time features, the map and veto models |
+| `src/valo/evaluate/` | Backtests, metrics (the one home of log loss), the holdout protocol |
+| `src/valo/predict.py`, `live.py` | Predicting upcoming matches; locking and scoring them |
+| `src/valo/export/` | The website's JSON: schemas, builders, and `site.py`, which writes the whole data folder |
+| `web/` | The Next.js site (reads `web/public/data/` at build time) |
+
+
 - **Phase 1, data foundation:** a polite VLR.gg scraper, a parser and a SQLite database.
 - **Phase 2, Elo baseline:** map-level Elo, a walk-forward backtest, and an internal Streamlit app.
 - **Phase 3, map model:** point-in-time features, a logistic-regression map model refitted monthly,

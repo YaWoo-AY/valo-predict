@@ -1,8 +1,6 @@
-import sqlite3
 
 import pytest
 
-from valo.db import init_db
 from valo.evaluate.backtest import load_dataset, run, save, split_of
 from valo.evaluate.metrics import calibration, log_loss, summarise
 from valo.ratings.elo import BASE, EloModel, EloParams, expected

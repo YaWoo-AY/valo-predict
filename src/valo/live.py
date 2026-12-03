@@ -11,22 +11,16 @@ Rules
 """
 from __future__ import annotations
 
-import calendar
 import json
 import sqlite3
-import time
 from dataclasses import dataclass
 
+from valo.dates import now_iso, shift
 from valo.predict import Predictor
 
 
-def now_iso() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
 def to_be_locked(conn: sqlite3.Connection, now: str, horizon_days: float = 14.0) -> list[tuple]:
-    start = calendar.timegm(time.strptime(now, "%Y-%m-%dT%H:%M:%SZ"))   # UTC, like every date here
-    horizon = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(start + horizon_days * 86400))
+    horizon = shift(now, horizon_days)
     return conn.execute(
         """SELECT m.match_id, m.date, m.team_a, m.team_b, m.best_of, m.stage, e.name
            FROM tier1_matches m LEFT JOIN events e ON e.event_id = m.event_id
