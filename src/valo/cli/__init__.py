@@ -30,7 +30,7 @@ Site (valo.cli.site)
                                   the scheduled job: scrape, lock, export, backup, (build), (publish),
                                   then health checks (exit code 2 on an alert)
   backup                          copy the database to data/backups (and VALO_BACKUP_DIR if set)
-  health                          check for missed or overdue locks and a stale backup
+  health [--test-discord]         check for missed or overdue locks and a stale backup
 """
 from __future__ import annotations
 

@@ -222,6 +222,17 @@ Scheduler's "Last Run Result" shows `0x2`:
 
 `python -m valo health` runs the checks on their own.
 
+**Discord alerts.** Create a webhook for a channel of yours (Discord: channel settings →
+Integrations → Webhooks → New Webhook → Copy Webhook URL) and set it once:
+
+```powershell
+setx VALO_DISCORD_WEBHOOK "https://discord.com/api/webhooks/..."   # keep this URL private
+python -m valo health --test-discord                              # in a new window: sends a test message
+```
+
+The daily job then posts when a check starts failing or the failures change, once a day while
+they persist, and once when everything passes again. Healthy runs send nothing.
+
 **Publishing (GitHub Pages).** `--publish` commits `web/public/data` and pushes. The workflow
 `.github/workflows/pages.yml` then builds `web/` and deploys it. One-time setup on GitHub:
 Settings → Pages → Build and deployment → Source: **GitHub Actions**. Also commit
@@ -294,7 +305,7 @@ pytest
 | `report [--category C]` | Row counts, coverage by year and region, and warnings grouped by category |
 | `fetch-logos` | Downloads missing team logos into `web/public/logos/`: VLR's normal and dark-mode versions, for the light and dark themes (the daily job does this too) |
 | `backup` | Copies the database to `data/backups/` (and `VALO_BACKUP_DIR` if set); keeps the newest 8 plus one a day for 30 days |
-| `health` | Missed or overdue locks and a stale backup; exit code 2 on an alert |
+| `health [--test-discord]` | Missed or overdue locks and a stale backup; exit code 2 on an alert. `--test-discord` sends a test message to `VALO_DISCORD_WEBHOOK` |
 | `purge-event EVENT_ID` | Deletes one event and its matches from the database; cached pages are kept |
 
 ## How scraping stays polite

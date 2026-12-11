@@ -147,3 +147,42 @@ def test_report_file(conn, tmp_path):
     p = health.write_report(checks, tmp_path / "health.json", now=NOW)
     data = json.loads(p.read_text())
     assert data["ok"] is False and [c["name"] for c in data["checks"]] == ["a", "b"]
+
+
+# --- Discord alerts ----------------------------------------------------------------------------
+
+def test_notify_decide():
+    from valo.notify import decide
+    assert decide([], None, NOW) is None                                         # healthy, nothing before
+    assert decide(["backup"], None, NOW) == "alert"
+    assert decide(["backup"], {"failing": ["backup"], "notified_at": "2027-03-10T06:00:00Z"}, NOW) is None
+    assert decide(["backup"], {"failing": ["backup"], "notified_at": "2027-03-09T06:00:00Z"}, NOW) == "reminder"
+    assert decide(["backup", "scrape"], {"failing": ["backup"], "notified_at": NOW}, NOW) == "alert"
+    assert decide([], {"failing": ["backup"]}, NOW) == "recovered"
+
+
+def test_report_and_notify_sends_once(monkeypatch, tmp_path):
+    from valo import notify
+    sent = []
+    monkeypatch.setenv("VALO_DISCORD_WEBHOOK", "https://discord.invalid/hook")
+    monkeypatch.setattr(notify, "send_discord", lambda text, url=None: sent.append(text))
+    path = tmp_path / "health.json"
+    bad = [health.Check("backup", False, "no database backup"), health.Check("scrape", True, "completed")]
+    good = [health.Check("backup", True, "latest"), health.Check("scrape", True, "completed")]
+    assert health.report_and_notify(bad, NOW, path) is False
+    assert len(sent) == 1 and "health alert" in sent[0] and "backup" in sent[0] and "scrape" not in sent[0]
+    health.report_and_notify(bad, "2027-03-10T15:00:00Z", path)                 # 3 h later: no repeat
+    assert len(sent) == 1
+    health.report_and_notify(bad, "2027-03-11T13:00:00Z", path)                 # a day later: reminder
+    assert len(sent) == 2 and "still failing" in sent[1]
+    assert health.report_and_notify(good, "2027-03-11T16:00:00Z", path) is True
+    assert len(sent) == 3 and "pass again" in sent[2]
+    health.report_and_notify(good, "2027-03-11T19:00:00Z", path)
+    assert len(sent) == 3
+
+
+def test_send_discord_reports_failures_without_raising(monkeypatch):
+    from valo import notify
+    monkeypatch.delenv("VALO_DISCORD_WEBHOOK", raising=False)
+    assert "not set" in notify.send_discord("hi")
+    assert notify.send_discord("hi", url="http://127.0.0.1:9/hook", timeout=2)   # nothing listens there

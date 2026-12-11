@@ -114,12 +114,49 @@ def run_checks(conn: sqlite3.Connection, now: str | None = None, loaded: int = 0
             missed_locks(conn, now), unlocked_soon(conn, now), recent_backup(now), offsite_backup(now)]
 
 
-def write_report(checks: list[Check], path: Path | None = None, now: str | None = None) -> Path:
-    path = Path(path or config.LOG_DIR / "health.json")
+def report_path() -> Path:
+    return config.LOG_DIR / "health.json"
+
+
+def read_report(path: Path | None = None) -> dict | None:
+    """The previous run's report, or None if there is none (or it can't be read)."""
+    try:
+        return json.loads(Path(path or report_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def write_report(checks: list[Check], path: Path | None = None, now: str | None = None,
+                 notified_at: str | None = None) -> Path:
+    """`notified_at`: when Discord was last told about the current failures (carried between runs)."""
+    path = Path(path or report_path())
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"checked_at": now or now_iso(), "ok": all(c.ok for c in checks),
+                                "failing": [c.name for c in checks if not c.ok], "notified_at": notified_at,
                                 "checks": [asdict(c) for c in checks]}, indent=2), encoding="utf-8")
     return path
+
+
+def report_and_notify(checks: list[Check], now: str | None = None, path: Path | None = None) -> bool:
+    """Print the checks, message Discord if this run needs it (see notify.decide), and write the
+    report. Returns True when every check passed."""
+    from valo import notify
+    now = now or now_iso()
+    ok = print_report(checks)
+    previous = read_report(path)
+    notified_at = (previous or {}).get("notified_at") if not ok else None
+    kind = notify.decide([c.name for c in checks if not c.ok], previous, now)
+    if kind and notify.webhook_url():
+        error = notify.send_discord(notify.message(kind, checks, now))
+        if error:
+            print(f"  Discord message FAILED: {error}")
+        else:
+            print(f"  Discord: sent {kind} message")
+            notified_at = now if not ok else None
+    elif kind and not ok:
+        print("  (set VALO_DISCORD_WEBHOOK to get these alerts on Discord)")
+    print(f"  written to {write_report(checks, path, now, notified_at)}")
+    return ok
 
 
 def print_report(checks: list[Check]) -> bool:

@@ -124,8 +124,7 @@ def cmd_daily(args) -> None:
     print("\nhealth:")
     checks = health.run_checks(conn, loaded=loaded, flagged=flagged, blocked=blocked,
                                scrape_skipped=args.skip_scrape)
-    ok = health.print_report(checks)
-    print(f"  written to {health.write_report(checks)}")
+    ok = health.report_and_notify(checks)
     print(f"\n=== done in {time.time() - started:.0f}s")
     if not ok:
         raise SystemExit(2)   # shows as "Last Run Result 0x2" in Task Scheduler
@@ -153,6 +152,13 @@ def cmd_backup(args) -> None:
 
 
 def cmd_health(args) -> None:
+    if args.test_discord:
+        from valo import notify
+        error = notify.send_discord("👋 valo-predict: test message. Health alerts will arrive here.")
+        print("sent a test message to Discord" if error is None else f"Discord message FAILED: {error}")
+        if error:
+            raise SystemExit(1)
+        return
     conn = open_db()
     checks = health.run_checks(conn, scrape_skipped=True)
     ok = health.print_report(checks)
@@ -209,4 +215,6 @@ def register(sub) -> None:
     dl.add_argument("--no-backup", action="store_true", help="skip the database backup")
     dl.set_defaults(fn=cmd_daily)
     sub.add_parser("backup", help="copy the database to data/backups (and VALO_BACKUP_DIR)").set_defaults(fn=cmd_backup)
-    sub.add_parser("health", help="check for missed locks and a stale backup").set_defaults(fn=cmd_health)
+    hl = sub.add_parser("health", help="check for missed locks and a stale backup")
+    hl.add_argument("--test-discord", action="store_true", help="send a test message to VALO_DISCORD_WEBHOOK")
+    hl.set_defaults(fn=cmd_health)

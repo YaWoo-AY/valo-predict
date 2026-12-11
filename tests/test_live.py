@@ -104,6 +104,7 @@ def _isolate_cli(monkeypatch, conn, tmp_path):
     monkeypatch.setattr(config, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
     monkeypatch.delenv("VALO_BACKUP_DIR", raising=False)
+    monkeypatch.delenv("VALO_DISCORD_WEBHOOK", raising=False)
 
 
 def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_path, capsys):
