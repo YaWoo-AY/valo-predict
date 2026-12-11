@@ -195,12 +195,13 @@ ends, and a match can only be locked before it starts.
 
 **Backups.** The database holds the only copy of the locked predictions, so every run copies it
 to `data/backups/` (SQLite's online backup, then an integrity check and a count of the locked
-predictions; the newest 14 copies are kept). A copy on the same disk doesn't survive the disk, so
+predictions). It keeps the newest 8 copies (about a day of runs) plus the newest copy of each of the
+last 30 days, about 38 files. A copy on the same disk doesn't survive the disk, so
 point `VALO_BACKUP_DIR` at a folder that leaves the PC, such as a OneDrive or Google Drive folder
 or a USB drive, and each copy is mirrored there too:
 
 ```powershell
-setx VALO_BACKUP_DIR "C:\Users\<you>\OneDrive\valo-backups"   # once; new runs pick it up
+setx VALO_BACKUP_DIR "G:\My Drive\valo-backups"   # Google Drive for desktop; once, new runs pick it up
 python -m valo backup                                              # a copy now, to check
 ```
 
@@ -217,6 +218,7 @@ Scheduler's "Last Run Result" shows `0x2`:
 | missed locks | a tier 1 match from 2027 on, played in the last 14 days, has no locked prediction |
 | locks due | a match with both teams known starts within 6 hours and is not locked |
 | backup | the newest backup is more than 26 hours old |
+| off-PC backup | `VALO_BACKUP_DIR` is set but can't be read (e.g. Google Drive for desktop isn't running) or its newest copy is more than 26 hours old |
 
 `python -m valo health` runs the checks on their own.
 
@@ -291,7 +293,7 @@ pytest
 | `save-fixture MATCH_ID` | Copies a match page into `tests/fixtures/real/` for the real-page tests |
 | `report [--category C]` | Row counts, coverage by year and region, and warnings grouped by category |
 | `fetch-logos` | Downloads missing team logos into `web/public/logos/`: VLR's normal and dark-mode versions, for the light and dark themes (the daily job does this too) |
-| `backup` | Copies the database to `data/backups/` (and `VALO_BACKUP_DIR` if set); keeps the newest 14 |
+| `backup` | Copies the database to `data/backups/` (and `VALO_BACKUP_DIR` if set); keeps the newest 8 plus one a day for 30 days |
 | `health` | Missed or overdue locks and a stale backup; exit code 2 on an alert |
 | `purge-event EVENT_ID` | Deletes one event and its matches from the database; cached pages are kept |
 

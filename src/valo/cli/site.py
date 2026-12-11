@@ -139,7 +139,7 @@ def _backup(conn) -> None:
         print(f"\nbackup: BACKUP FAILED: {e}")
         return
     print(f"\nbackup: {b.path.name} ({b.live_predictions} locked predictions)"
-          + (f", {b.removed} old copies removed" if b.removed else ""))
+          + (f", {b.removed} old {'copy' if b.removed == 1 else 'copies'} removed" if b.removed else ""))
     if b.offsite:
         print(f"  off-PC copy: {b.offsite}")
     elif b.offsite_error:

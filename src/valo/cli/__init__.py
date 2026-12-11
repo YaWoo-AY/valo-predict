@@ -29,7 +29,7 @@ Site (valo.cli.site)
   daily [--backtest] [--build-site] [--publish]
                                   the scheduled job: scrape, lock, export, backup, (build), (publish),
                                   then health checks (exit code 2 on an alert)
-  backup                          copy the database to data/backups (and VALO_BACKUP_DIR if set), keep 14
+  backup                          copy the database to data/backups (and VALO_BACKUP_DIR if set)
   health                          check for missed or overdue locks and a stale backup
 """
 from __future__ import annotations

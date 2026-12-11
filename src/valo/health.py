@@ -4,7 +4,7 @@
 - a match starting soon whose prediction is still not locked
 - the scrape was stopped (the site refused a request)
 - a jump in parse warnings, which usually means VLR changed its page layout
-- no database backup in the last day
+- no database backup in the last day, on the PC or (when VALO_BACKUP_DIR is set) off it
 
 `run_checks` returns plain results; the daily job prints them, writes data/logs/health.json and
 exits with an error code when any check alerts, so Task Scheduler's "Last Run Result" shows it too.
@@ -82,22 +82,36 @@ def scrape_ran(blocked: bool, skipped: bool) -> Check:
     return Check("scrape", True, "completed")
 
 
-def recent_backup(now: str, folder: Path | None = None, max_age_hours: float = 26) -> Check:
+def recent_backup(now: str, folder: Path | None = None, max_age_hours: float = 26,
+                  name: str = "backup") -> Check:
     folder = Path(folder or config.BACKUP_DIR)
-    copies = sorted(folder.glob("valo-*.db")) if folder.exists() else []
+    try:
+        copies = sorted(folder.glob("valo-*.db")) if folder.exists() else []
+    except OSError as exc:
+        return Check(name, False, f"cannot read {folder}: {exc}")
     if not copies:
-        return Check("backup", False, f"no database backup in {folder}")
+        return Check(name, False, f"no database backup in {folder}")
     stamp = copies[-1].stem.removeprefix("valo-")          # YYYYMMDD-HHMMSS, UTC
     made = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}Z"
     ok = made >= shift(now, -max_age_hours / 24)
-    return Check("backup", ok, f"latest {copies[-1].name}" + ("" if ok else f", older than {max_age_hours:g} h"))
+    return Check(name, ok, f"latest {copies[-1].name}" + ("" if ok else f", older than {max_age_hours:g} h"))
+
+
+def offsite_backup(now: str, folder: Path | None = None) -> Check:
+    """The off-PC copy (VALO_BACKUP_DIR): fails when the folder is missing, e.g. Google Drive
+    for desktop is not running, or when its newest copy is stale."""
+    from valo.backup import offsite_dir
+    folder = folder or offsite_dir()
+    if folder is None:
+        return Check("off-PC backup", True, "not set up (set VALO_BACKUP_DIR to a synced folder)")
+    return recent_backup(now, folder, name="off-PC backup")
 
 
 def run_checks(conn: sqlite3.Connection, now: str | None = None, loaded: int = 0, flagged: int = 0,
                blocked: bool = False, scrape_skipped: bool = False) -> list[Check]:
     now = now or now_iso()
     return [scrape_ran(blocked, scrape_skipped), warning_rate(conn, loaded, flagged),
-            missed_locks(conn, now), unlocked_soon(conn, now), recent_backup(now)]
+            missed_locks(conn, now), unlocked_soon(conn, now), recent_backup(now), offsite_backup(now)]
 
 
 def write_report(checks: list[Check], path: Path | None = None, now: str | None = None) -> Path:

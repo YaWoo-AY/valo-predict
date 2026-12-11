@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from valo import health
-from valo.backup import backup
+from valo.backup import backup, to_keep
 from valo.db import init_db
 from valo.evaluate.significance import block_bootstrap, summarise_gain
 
@@ -66,12 +66,12 @@ def test_backup_copies_checks_and_prunes(conn, tmp_path):
     _lock(conn, 10, "2027-02-01T10:00:00Z")
     dest = tmp_path / "b"
     dest.mkdir()
-    for i in range(5):                                    # older copies, oldest first by name
+    for i in range(5):                                    # older copies, one a day, oldest first by name
         (dest / f"valo-2026010{i}-000000.db").write_bytes(b"")
-    r = backup(conn, dest=dest, keep=3, offsite=tmp_path / "cloud")
+    r = backup(conn, dest=dest, keep_recent=1, keep_days=3, offsite=tmp_path / "cloud")
     assert r.path.exists() and r.live_predictions == 1 and r.removed == 3
-    assert sorted(p.name for p in dest.glob("valo-*.db"))[-1] == r.path.name
-    assert len(list(dest.glob("valo-*.db"))) == 3
+    assert sorted(p.name for p in dest.glob("valo-*.db")) == [
+        "valo-20260103-000000.db", "valo-20260104-000000.db", r.path.name]
     assert r.offsite is not None and r.offsite.read_bytes() == r.path.read_bytes()
     copy = sqlite3.connect(r.path)
     assert copy.execute("SELECT COUNT(*) FROM live_predictions").fetchone()[0] == 1
@@ -82,6 +82,15 @@ def test_backup_offsite_failure_keeps_local_copy(conn, tmp_path):
     blocker.write_text("not a folder")
     r = backup(conn, dest=tmp_path / "b", offsite=blocker / "sub")
     assert r.path.exists() and r.offsite is None and r.offsite_error
+
+
+def test_keep_rule_recent_plus_one_per_day():
+    runs = [f"valo-202701{d:02d}-{h:02d}0000.db" for d in range(1, 11) for h in (0, 3, 6, 9, 12, 15, 18, 21)]
+    keep = to_keep(runs, keep_recent=8, keep_days=5)
+    assert set(runs[-8:]) <= keep                                    # the last day of runs
+    assert {f"valo-202701{d:02d}-210000.db" for d in range(6, 11)} <= keep   # newest of each of 5 days
+    assert len(keep) == 12
+    assert to_keep(runs[:3], keep_recent=8, keep_days=30) == set(runs[:3])
 
 
 # --- health checks -----------------------------------------------------------------------------
@@ -121,6 +130,16 @@ def test_scrape_and_backup_checks(tmp_path):
     (tmp_path / "valo-20270310-020000.db").write_bytes(b"")
     assert health.recent_backup(NOW, tmp_path).ok
     assert not health.recent_backup("2027-03-12T12:00:00Z", tmp_path).ok
+
+
+def test_offsite_backup_check(tmp_path, monkeypatch):
+    monkeypatch.delenv("VALO_BACKUP_DIR", raising=False)
+    assert health.offsite_backup(NOW).ok                                # not set up: nothing to check
+    assert not health.offsite_backup(NOW, tmp_path / "G-drive-offline").ok
+    (tmp_path / "valo-20270310-020000.db").write_bytes(b"")
+    monkeypatch.setenv("VALO_BACKUP_DIR", str(tmp_path))
+    c = health.offsite_backup(NOW)
+    assert c.ok and c.name == "off-PC backup"
 
 
 def test_report_file(conn, tmp_path):
