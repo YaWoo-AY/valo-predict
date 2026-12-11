@@ -6,3 +6,4 @@ __pycache__/
 data/raw_html/
 data/*.db
 data/logs/
+data/backups/

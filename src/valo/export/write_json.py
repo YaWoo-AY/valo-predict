@@ -350,7 +350,19 @@ def metrics_file(conn: sqlite3.Connection, model: str = "map_lr") -> S.MetricsFi
               "model_right": sum((p >= 0.5) == bool(y) for p, _, y in disagree),
               "elo_right": sum((q >= 0.5) == bool(y) for _, q, y in disagree)}
     return S.MetricsFile(generated_at=now_iso(), coin_flip_log_loss=round(COIN_FLIP, 5), periods=periods,
-                         monthly=monthly, calibration_series=cal, record_vs_elo=record, live=live_metrics(conn))
+                         monthly=monthly, calibration_series=cal, record_vs_elo=record, live=live_metrics(conn),
+                         gain_vs_elo=gain_intervals(conn, model))
+
+
+def gain_intervals(conn: sqlite3.Connection, model: str = "map_lr") -> list[S.GainInterval]:
+    """The series gain over Elo with event-bootstrap intervals: backtest periods, then live once settled."""
+    from valo.evaluate.significance import backtest_gains, live_gain
+    gains = backtest_gains(conn, model) + [g for g in [live_gain(conn)] if g]
+    # An interval needs at least two events to resample (early in the live season there may be one).
+    return [S.GainInterval(period=g.period, n_series=g.n_series, n_events=g.n_events, gain=round(g.gain, 5),
+                           paired_se=round(g.paired_se, 5), ci_low=round(g.ci_low, 5), ci_high=round(g.ci_high, 5),
+                           share_below_zero=round(g.share_below_zero, 4), series_for_2se=g.series_for_2se)
+            for g in gains if g.n_events > 1]
 
 
 def live_metrics(conn: sqlite3.Connection) -> S.LiveMetrics | None:

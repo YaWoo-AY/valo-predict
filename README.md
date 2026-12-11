@@ -30,8 +30,14 @@ Walk-forward backtest: every prediction uses only matches played before it.
 | Jan–Jun 2025 (validation) | **0.640** | 0.647 | 61% of 296 |
 | Jul 2025 – 2026 (test) | **0.653** | 0.663 | 63% of 824 |
 
-A coin flip scores 0.693. The real test is the 2027 season: those matches are never used for
-development, and predictions for them are published before they're played.
+A coin flip scores 0.693. The gain over Elo points the same way in both periods, but its 95% interval
+(resampling whole events) still includes zero: promising, not proven. `python -m valo gain-report`
+prints the intervals, and the Track record page shows them.
+
+The real test is the 2027 season: those matches are never used for development, and predictions for
+them are locked before they're played. How that season will be judged (metric, interval, decision
+rule, and why about two seasons are needed) is fixed in advance in
+[docs/preregistration.md](docs/preregistration.md).
 
 ### How it's built
 
@@ -187,6 +193,33 @@ schtasks /Run /TN "valo-predict daily"      # run once now to check
 Every 3 hours rather than daily: playoff matches only get their teams when the previous round
 ends, and a match can only be locked before it starts.
 
+**Backups.** The database holds the only copy of the locked predictions, so every run copies it
+to `data/backups/` (SQLite's online backup, then an integrity check and a count of the locked
+predictions; the newest 14 copies are kept). A copy on the same disk doesn't survive the disk, so
+point `VALO_BACKUP_DIR` at a folder that leaves the PC, such as a OneDrive or Google Drive folder
+or a USB drive, and each copy is mirrored there too:
+
+```powershell
+setx VALO_BACKUP_DIR "C:\Users\<you>\OneDrive\valo-backups"   # once; new runs pick it up
+python -m valo backup                                              # a copy now, to check
+```
+
+To restore, stop the scheduled task and copy the newest `valo-*.db` over `data/valo.db`.
+
+**Health checks.** Each run ends with checks for the things that would quietly damage the live
+record, writes them to `data/logs/health.json`, and exits with code 2 when one alerts, so Task
+Scheduler's "Last Run Result" shows `0x2`:
+
+| Check | Alerts when |
+| --- | --- |
+| scrape | VLR refused a request and the scrape stopped |
+| parse warnings | this run's share of flagged matches is above twice the usual share (or 25 points above it): VLR may have changed its pages |
+| missed locks | a tier 1 match from 2027 on, played in the last 14 days, has no locked prediction |
+| locks due | a match with both teams known starts within 6 hours and is not locked |
+| backup | the newest backup is more than 26 hours old |
+
+`python -m valo health` runs the checks on their own.
+
 **Publishing (GitHub Pages).** `--publish` commits `web/public/data` and pushes. The workflow
 `.github/workflows/pages.yml` then builds `web/` and deploys it. One-time setup on GitHub:
 Settings → Pages → Build and deployment → Source: **GitHub Actions**. Also commit
@@ -204,7 +237,8 @@ Settings → Pages → Build and deployment → Source: **GitHub Actions**. Also
 
 ```bash
 python -m valo freeze v3 --note "what changed"   # lock settings before new data arrives (never overwritten)
-python -m valo holdout-report --frozen v1        # frozen version vs current settings, on 2027+ matches
+python -m valo holdout-report --frozen v3        # frozen version vs current settings, and vs Elo, on 2027+ matches
+python -m valo gain-report                        # how sure the gain over Elo is: event-bootstrap intervals
 ```
 
 Frozen so far: `v1` (Phase 3 as delivered), `v2` (v1 + new-team cold start + experience cap 80)
@@ -257,6 +291,8 @@ pytest
 | `save-fixture MATCH_ID` | Copies a match page into `tests/fixtures/real/` for the real-page tests |
 | `report [--category C]` | Row counts, coverage by year and region, and warnings grouped by category |
 | `fetch-logos` | Downloads missing team logos into `web/public/logos/`: VLR's normal and dark-mode versions, for the light and dark themes (the daily job does this too) |
+| `backup` | Copies the database to `data/backups/` (and `VALO_BACKUP_DIR` if set); keeps the newest 14 |
+| `health` | Missed or overdue locks and a stale backup; exit code 2 on an alert |
 | `purge-event EVENT_ID` | Deletes one event and its matches from the database; cached pages are kept |
 
 ## How scraping stays polite

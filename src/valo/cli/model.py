@@ -128,6 +128,29 @@ def cmd_tune_tier2(args) -> None:
     print("\nNothing was changed. Pick settings from these dev-period numbers only; then freeze them as v4.")
 
 
+def cmd_gain_report(args) -> None:
+    """How sure is the series gain over Elo? Event-level bootstrap intervals, per period."""
+    from valo.evaluate.significance import backtest_gains, live_gain
+    conn = open_db()
+    gains = backtest_gains(conn) + [g for g in [live_gain(conn)] if g]
+    if not gains:
+        print("no backtest yet: run `python -m valo map-backtest` first")
+        return
+    print("series gain over Elo = model minus Elo log loss per series (negative = the model is better);")
+    print("intervals resample whole events, because series within an event are not independent\n")
+    print(f"{'period':7} {'series':>6} {'events':>6} {'gain':>8} {'paired SE':>9}  {'95% interval':>19}  "
+          f"{'model ahead':>11}  {'series for 2 SE':>15}")
+    for g in gains:
+        ci = f"{g.ci_low:+.4f} to {g.ci_high:+.4f}" if g.n_events > 1 else "(one event)"
+        ahead = f"{g.share_below_zero:.0%}" if g.n_events > 1 else "-"
+        print(f"{g.period:7} {g.n_series:>6} {g.n_events:>6} {g.gain:>+8.4f} {g.paired_se:>9.4f}  {ci:>19}  "
+              f"{ahead:>11}  {g.series_for_2se or '-':>15}")
+    sure = [g.period for g in gains if g.n_events > 1 and g.interval_excludes_zero]
+    print("\n" + (f"the interval excludes zero for: {', '.join(sure)}" if sure else
+                  "no interval excludes zero yet: the gain is consistent in direction but not proven"))
+    print("see docs/preregistration.md for how the 2027 season will be judged")
+
+
 def cmd_freeze(args) -> None:
     from valo.evaluate.holdout import freeze
     path = config.FROZEN_DIR / f"{args.name}.json"
@@ -136,7 +159,7 @@ def cmd_freeze(args) -> None:
 
 
 def cmd_holdout_report(args) -> None:
-    from valo.evaluate.holdout import MIN_HOLDOUT_SERIES, compare, holdout_predictions, load_frozen
+    from valo.evaluate.holdout import MIN_HOLDOUT_SERIES, compare, gain_vs_elo, holdout_predictions, load_frozen
     conn = open_db()
     frozen_path = config.FROZEN_DIR / f"{args.frozen}.json"
     if not frozen_path.exists():
@@ -149,7 +172,8 @@ def cmd_holdout_report(args) -> None:
         print("nothing to score yet: scrape the 2027 events, then re-run")
         return
     print("scoring the frozen version and the current candidate (two full walk-forwards)...")
-    rows = compare(holdout_predictions(conn, frozen_cfg), holdout_predictions(conn, settings.current_config()))
+    frozen_preds = holdout_predictions(conn, frozen_cfg)
+    rows = compare(frozen_preds, holdout_predictions(conn, settings.current_config()))
     print(f"\n{'prediction':20} {'n':>5} {args.frozen:>9} {'candidate':>10} {'diff':>8} {'+/-':>7}")
     for r in rows:
         if not r["n"]:
@@ -160,6 +184,13 @@ def cmd_holdout_report(args) -> None:
     print("\nnegative diff = the candidate is better. A fix counts as proven when diff is below zero by")
     print("about 2 standard errors" + (f"; with only {series_n} series that is unlikely yet: wait for more matches."
                                        if series_n < MIN_HOLDOUT_SERIES else "."))
+    g = gain_vs_elo(conn, frozen_preds)
+    if g:
+        interval = (f"95% event interval {g.ci_low:+.4f} to {g.ci_high:+.4f}" if g.n_events > 1
+                    else "one event so far, no interval yet")
+        print(f"\n{args.frozen} vs Elo on the holdout (replay): gain {g.gain:+.4f} per series over {g.n_series} series "
+              f"in {g.n_events} events, {interval}")
+        print("judged by the rule in docs/preregistration.md; the live record (gain-report) is the primary analysis")
 
 
 def cmd_predict(args) -> None:
@@ -201,6 +232,7 @@ def register(sub) -> None:
     mbp.add_argument("--ablate", action="store_true", help="drop-one-group ablation on the validation period")
     mbp.set_defaults(fn=cmd_map_backtest)
     sub.add_parser("tune-tier2").set_defaults(fn=cmd_tune_tier2)
+    sub.add_parser("gain-report").set_defaults(fn=cmd_gain_report)
     fz = sub.add_parser("freeze")
     fz.add_argument("name", help="version name, e.g. v1")
     fz.add_argument("--note", default="")

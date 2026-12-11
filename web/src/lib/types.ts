@@ -173,6 +173,18 @@ export interface MetricsFile {
     elo: Summary | null;
     since: string | null;
   } | null;
+  /** Added in 1.4: the series gain over Elo per period, with 95% intervals from resampling whole events. */
+  gain_vs_elo?: {
+    period: "valid" | "test" | "live";
+    n_series: number;
+    n_events: number;
+    gain: number;
+    paired_se: number;
+    ci_low: number;
+    ci_high: number;
+    share_below_zero: number;
+    series_for_2se: number | null;
+  }[];
 }
 
 export interface Meta {

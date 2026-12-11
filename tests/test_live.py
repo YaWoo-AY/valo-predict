@@ -101,6 +101,9 @@ def _isolate_cli(monkeypatch, conn, tmp_path):
     monkeypatch.setattr(config, "ELO_PARAMS_PATH", tmp_path / "x.json")
     monkeypatch.setattr(config, "MAP_MODEL_PATH", tmp_path / "y.json")
     monkeypatch.setattr(config, "FROZEN_DIR", tmp_path / "frozen")
+    monkeypatch.setattr(config, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(config, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.delenv("VALO_BACKUP_DIR", raising=False)
 
 
 def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_path, capsys):
@@ -112,6 +115,9 @@ def test_daily_runs_end_to_end_without_network(exported_db, monkeypatch, tmp_pat
     text = capsys.readouterr().out
     assert "[3/5] lock: 1 new predictions" in text and "[4/5] export: 1 upcoming" in text
     assert sorted(p.name for p in out.iterdir()) == sorted(wj.S.FILES)
+    assert "backup: valo-" in text and "HEALTH OK" in text
+    assert len(list((tmp_path / "backups").glob("valo-*.db"))) == 1
+    assert json.loads((tmp_path / "logs" / "health.json").read_text())["ok"] is True
     cli.main(["daily", "--skip-scrape", "--horizon", "40000", "--out", str(out)])
     assert "[3/5] lock: 0 new predictions" in capsys.readouterr().out
 

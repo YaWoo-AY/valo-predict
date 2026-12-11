@@ -18,7 +18,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = "1.3"   # 1.1: MetricsFile.live; 1.2: Team.logo, Team.players; 1.3: Team.logo_light
+SCHEMA_VERSION = "1.4"   # 1.1: MetricsFile.live; 1.2: Team.logo, Team.players; 1.3: Team.logo_light;
+#                          1.4: MetricsFile.gain_vs_elo
 
 Prob = float  # documented range 0..1; checked by validators below
 Region = Literal["americas", "emea", "pacific", "china"]
@@ -227,6 +228,18 @@ class LiveMetrics(_Base):
     since: str | None = Field(default=None, description="Date of the first locked prediction")
 
 
+class GainInterval(_Base):
+    period: Literal["valid", "test", "live"]
+    n_series: int
+    n_events: int
+    gain: float = Field(description="Mean model minus Elo series log loss; negative = the model did better")
+    paired_se: float = Field(description="Standard error treating series as independent")
+    ci_low: float = Field(description="95% interval from resampling whole events")
+    ci_high: float
+    share_below_zero: float = Field(description="Share of bootstrap draws in which the model beats Elo")
+    series_for_2se: int | None = Field(description="Series needed at this effect size to reach 2 standard errors")
+
+
 class MetricsFile(_Base):
     schema_version: str = SCHEMA_VERSION
     generated_at: str
@@ -236,6 +249,8 @@ class MetricsFile(_Base):
     calibration_series: list[CalibrationBucket] = Field(description="Favourite's side, valid + test")
     record_vs_elo: dict = Field(description="Series where model and Elo disagree on the favourite")
     live: LiveMetrics | None = Field(default=None, description="Added in 1.1: the live track record")
+    gain_vs_elo: list[GainInterval] = Field(default_factory=list,
+                                            description="Added in 1.4: how sure the series gain over Elo is, per period")
 
 
 # ---- meta.json ---------------------------------------------------------------------------

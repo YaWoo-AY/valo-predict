@@ -19,6 +19,7 @@ Model (valo.cli.model)
   predict TEAM_A TEAM_B [--bo 5]  pre-veto odds for any matchup, from the current state
   freeze NAME [--note]            save the current settings as a frozen version (never overwritten)
   holdout-report [--frozen v1]    score frozen vs current settings on 2027+ matches (the only holdout view)
+  gain-report                     how sure the series gain over Elo is: event-bootstrap intervals per period
   ratings [--region R] [--top N]  current Elo ratings
 
 Site (valo.cli.site)
@@ -26,7 +27,10 @@ Site (valo.cli.site)
   fetch-logos                     download missing team logos into web/public/logos (needs a reparse first)
   lock [--horizon 14]             lock predictions for upcoming matches (append-only; first lock counts)
   daily [--backtest] [--build-site] [--publish]
-                                  the scheduled job: scrape, lock, export, (build), (publish)
+                                  the scheduled job: scrape, lock, export, backup, (build), (publish),
+                                  then health checks (exit code 2 on an alert)
+  backup                          copy the database to data/backups (and VALO_BACKUP_DIR if set), keep 14
+  health                          check for missed or overdue locks and a stale backup
 """
 from __future__ import annotations
 

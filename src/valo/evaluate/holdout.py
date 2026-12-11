@@ -72,6 +72,21 @@ def holdout_predictions(conn: sqlite3.Connection, config: dict) -> dict[str, dic
     }
 
 
+def gain_vs_elo(conn: sqlite3.Connection, preds: dict):
+    """One version's series gain over Elo on the holdout, with an event-bootstrap interval
+    (the secondary analysis in docs/preregistration.md)."""
+    from valo.evaluate.significance import summarise_gain
+    model, elo = preds["series (pre-veto)"], preds["series, Elo only"]
+    common = sorted(set(model) & set(elo))
+    if not common:
+        return None
+    events = dict(conn.execute("SELECT match_id, event_id FROM matches"))
+    y = np.array([model[i][1] for i in common])
+    d = (log_loss_array(np.array([model[i][0] for i in common]), y)
+         - log_loss_array(np.array([elo[i][0] for i in common]), y))
+    return summarise_gain("holdout", d, np.array([events.get(i, -1) for i in common]))
+
+
 def compare(frozen: dict, candidate: dict) -> list[dict]:
     rows = []
     for kind in frozen:

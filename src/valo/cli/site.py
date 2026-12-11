@@ -6,7 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from valo import config, settings
+from valo import config, health, settings
 from valo.dates import now_iso, shift
 from valo.db import open_db
 from valo.export import site
@@ -70,17 +70,21 @@ def cmd_daily(args) -> None:
     out = Path(args.out)
     print(f"=== daily run {now_iso()[:16].replace('T', ' ')} UTC")
 
+    loaded = flagged = 0
+    blocked = False
     if not args.skip_scrape:
         events = active_events(conn)
         print(f"\n[1/5] scrape: {len(events)} active events")
         fetcher = Fetcher()
         for e in events:
-            if scrape_event(fetcher, conn, e.event_id, e.tier, e.region)[2]:
+            n, f, blocked = scrape_event(fetcher, conn, e.event_id, e.tier, e.region)
+            loaded, flagged = loaded + n, flagged + f
+            if blocked:
                 print("  the site refused a request: stopping the scrape; the rest of the run continues")
                 break
-        new, blocked = site.update_logos(conn, out)
-        if new or blocked:
-            print(f"  logos: {new} new" + (" (the image host refused a request)" if blocked else ""))
+        new, logo_blocked = site.update_logos(conn, out)
+        if new or logo_blocked:
+            print(f"  logos: {new} new" + (" (the image host refused a request)" if logo_blocked else ""))
     else:
         print("\n[1/5] scrape: skipped")
 
@@ -106,6 +110,9 @@ def cmd_daily(args) -> None:
         print(f"\n[4/5] export: {s.upcoming} upcoming" + (f" (+{s.mocks} mock, no real matches yet)" if s.mocks else "")
               + f", {s.live_results} live results, written to {out}")
 
+    if not args.no_backup:
+        _backup(conn)
+
     if args.build_site:
         print("\n[5/5] site: npm run build")
         r = subprocess.run(["npm", "run", "build"], cwd=config.WEB_DIR, shell=os.name == "nt",
@@ -113,7 +120,44 @@ def cmd_daily(args) -> None:
         print("  build ok" if r.returncode == 0 else f"  BUILD FAILED\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
     if args.publish:
         _publish(out)
+
+    print("\nhealth:")
+    checks = health.run_checks(conn, loaded=loaded, flagged=flagged, blocked=blocked,
+                               scrape_skipped=args.skip_scrape)
+    ok = health.print_report(checks)
+    print(f"  written to {health.write_report(checks)}")
     print(f"\n=== done in {time.time() - started:.0f}s")
+    if not ok:
+        raise SystemExit(2)   # shows as "Last Run Result 0x2" in Task Scheduler
+
+
+def _backup(conn) -> None:
+    from valo.backup import backup
+    try:
+        b = backup(conn)
+    except Exception as e:   # a failed backup must not stop the export or publish
+        print(f"\nbackup: BACKUP FAILED: {e}")
+        return
+    print(f"\nbackup: {b.path.name} ({b.live_predictions} locked predictions)"
+          + (f", {b.removed} old copies removed" if b.removed else ""))
+    if b.offsite:
+        print(f"  off-PC copy: {b.offsite}")
+    elif b.offsite_error:
+        print(f"  off-PC copy FAILED: {b.offsite_error}")
+    else:
+        print("  no off-PC copy: set VALO_BACKUP_DIR to a synced folder (OneDrive, Google Drive, a USB drive)")
+
+
+def cmd_backup(args) -> None:
+    _backup(open_db())
+
+
+def cmd_health(args) -> None:
+    conn = open_db()
+    checks = health.run_checks(conn, scrape_skipped=True)
+    ok = health.print_report(checks)
+    if not ok:
+        raise SystemExit(2)
 
 
 def _publish(out: Path) -> None:
@@ -162,4 +206,7 @@ def register(sub) -> None:
                     help="add N hypothetical matchups only while there are no real upcoming matches")
     dl.add_argument("--build-site", action="store_true", help="run `npm run build` in web/ afterwards")
     dl.add_argument("--publish", action="store_true", help="git commit + push the exported data")
+    dl.add_argument("--no-backup", action="store_true", help="skip the database backup")
     dl.set_defaults(fn=cmd_daily)
+    sub.add_parser("backup", help="copy the database to data/backups (and VALO_BACKUP_DIR)").set_defaults(fn=cmd_backup)
+    sub.add_parser("health", help="check for missed locks and a stale backup").set_defaults(fn=cmd_health)

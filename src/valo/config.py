@@ -7,6 +7,8 @@ from pathlib import Path
 ROOT = Path(os.environ.get("VALO_ROOT", Path(__file__).resolve().parents[2]))
 DATA_DIR = ROOT / "data"
 RAW_HTML_DIR = DATA_DIR / "raw_html"
+BACKUP_DIR = DATA_DIR / "backups"       # daily database copies (VALO_BACKUP_DIR: an extra, off-PC folder)
+LOG_DIR = DATA_DIR / "logs"
 DB_PATH = Path(os.environ.get("VALO_DB", DATA_DIR / "valo.db"))
 
 CONFIG_DIR = ROOT / "config"

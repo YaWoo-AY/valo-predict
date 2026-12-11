@@ -1,4 +1,5 @@
 import { Panel } from "@/components/bits";
+import { GainChart, PERIOD_LABEL } from "@/components/GainChart";
 import { RollingChart } from "@/components/RollingChart";
 import { getMeta, getMetrics, getResults } from "@/lib/data";
 import { pct, shortDate, teamLabel } from "@/lib/format";
@@ -13,6 +14,9 @@ export default function TrackRecordPage() {
   const meta = getMeta();
   const lm = metrics.live ?? null;
   const rec = metrics.record_vs_elo;
+  const gains = metrics.gain_vs_elo ?? [];
+  const test = gains.find((g) => g.period === "test");
+  const proven = gains.filter((g) => g.ci_high < 0);
 
   return (
     <div className="space-y-6">
@@ -82,6 +86,29 @@ export default function TrackRecordPage() {
           <p className="text-sm text-mute">model vs Elo, {rec.series_where_favourites_differ} series</p>
         </Panel>
       </div>
+
+      {gains.length > 0 && (
+        <Panel>
+          <h2 className="label">How sure is the gain over Elo?</h2>
+          <p className="mt-2 max-w-3xl text-sm text-mute">
+            Gain per series = model minus Elo log loss, so left of zero means the model did better. The bars are 95%
+            intervals from resampling whole events, because series in the same event are not independent.
+          </p>
+          <div className="mt-4"><GainChart gains={gains} /></div>
+          <p className="mt-3 max-w-3xl text-sm">
+            {proven.length > 0 ? (
+              <>The interval is entirely below zero for {proven.map((g) => PERIOD_LABEL[g.period]).join(" and ")}.</>
+            ) : (
+              <>
+                No interval is entirely below zero yet: the model is ahead in every period, but not by enough to rule out
+                luck.{test?.series_for_2se ? <> At the gain seen in the test period, about{" "}
+                <span className="num">{test.series_for_2se.toLocaleString("en")}</span> series are needed to settle it
+                (a season has roughly 500 to 600).</> : null}
+              </>
+            )}
+          </p>
+        </Panel>
+      )}
 
       <Panel>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
